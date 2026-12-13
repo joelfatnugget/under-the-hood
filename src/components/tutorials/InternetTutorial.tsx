@@ -23,7 +23,7 @@ import {
   ROUTER_NODES,
   simulateTcpTransfer,
 } from "@/lib/engines/internet";
-import { TUTORIAL_BY_ID } from "@/lib/tutorials";
+import { TUTORIAL_BY_ID, type LearningLevel } from "@/lib/tutorials";
 import { TutorialShell, type StepGuideContent } from "@/components/TutorialShell";
 import { CodeMathPanel } from "@/components/CodeMathPanel";
 
@@ -34,12 +34,13 @@ interface InternetTutorialProps {
   onCompleteStep: (stepId: string) => void;
   sandboxMode: boolean;
   onToggleSandbox: (sandbox: boolean) => void;
+  learningLevel: LearningLevel;
 }
 
 const DH_PRESETS = [
-  { label: "p=23, g=5 (Classic)", p: 23, g: 5 },
-  { label: "p=47, g=5 (Medium)", p: 47, g: 5 },
-  { label: "p=97, g=5 (Larger)", p: 97, g: 5 },
+  { label: "Small Numbers (p=23, g=5)", p: 23, g: 5 },
+  { label: "Medium Numbers (p=47, g=5)", p: 47, g: 5 },
+  { label: "Larger Numbers (p=97, g=5)", p: 97, g: 5 },
 ];
 
 export function InternetTutorial({
@@ -49,6 +50,7 @@ export function InternetTutorial({
   onCompleteStep,
   sandboxMode,
   onToggleSandbox,
+  learningLevel,
 }: InternetTutorialProps) {
   const tutorial = TUTORIAL_BY_ID.internet;
 
@@ -57,7 +59,7 @@ export function InternetTutorial({
   const [cacheWarm, setCacheWarm] = useState(false);
 
   // Step 2: Packetizer & Dijkstra Routing state
-  const [payloadText, setPayloadText] = useState("GET /v1/charges HTTP/1.1");
+  const [payloadText, setPayloadText] = useState("Hello from my browser!");
   const [mtuBytes, setMtuBytes] = useState(8);
   const [disabledNodes, setDisabledNodes] = useState<string[]>([]);
   const [disabledEdges, setDisabledEdges] = useState<string[]>([]);
@@ -176,31 +178,57 @@ export function InternetTutorial({
     );
   };
 
-  // Build step-specific guide content
   const guide: StepGuideContent = useMemo(() => {
     if (activeStep === 0) {
       return {
         summary:
-          "Computers route traffic using 32-bit IPv4 (or 128-bit IPv6) numbers, not English domain names. DNS resolves a hostname by walking a global hierarchy of nameservers — unless a recent answer is still alive in cache (TTL).",
+          "Humans remember website names like stripe.com, but computers can only send mail to numbered street addresses (IP addresses). The Domain Name System (DNS) is the global directory that turns a name into its hidden number in milliseconds.",
+        everydayAnalogy: {
+          title: "Your Phone's Contacts App",
+          text: "When you tap 'Mom' on your phone, you do not memorize her 10-digit number — your phone looks it up instantly. If you call a brand-new business, you have to search a directory first. That is the exact difference between a Warm Cache and a Cold DNS Lookup.",
+        },
+        jargonBuster: [
+          {
+            term: "DNS (Domain Name System)",
+            plainEnglish: "The internet's global phonebook that matches website names to numbered computer addresses.",
+          },
+          {
+            term: "IP Address (IPv4)",
+            plainEnglish: "Four numbers (each 0 to 255) that act like a unique street address for a server on the internet.",
+          },
+          {
+            term: "Cache (Warm vs Cold)",
+            plainEnglish: "A short-term sticky note on your device. If the address is already written down (Warm), you skip the global search.",
+          },
+          {
+            term: "TTL (Time To Live)",
+            plainEnglish: "The expiration timer telling your browser how many seconds to keep that sticky note before checking again.",
+          },
+        ],
         challengePrompt:
-          "Switch DNS Cache from Cold to Warm and watch the 5-hop global lookup collapse to a 1 ms local memory hit.",
+          "Turn on the Memory Shortcut (Warm Cache) and see how much faster the lookup becomes when your device already remembers the address.",
+        challengeHint:
+          "Click the button at the top-right of the lab labeled 'Memory Shortcut (DNS Cache): Empty — Full Lookup'.",
         challengeDone: completedStepIds.has("internet-1"),
+        liveNarration: cacheWarm
+          ? `Instant hit! Your device already remembered ${dnsResult.domain} = ${dnsResult.ip} from a recent visit, so it skipped the global search and finished in just 1 millisecond.`
+          : `Your device did not have ${dnsResult.domain} saved, so it asked 5 directory servers around the world in sequence (${dnsResult.totalLatencyMs} ms total) to discover the address ${dnsResult.ip}.`,
         mathContent: (
           <CodeMathPanel
-            title="DNS Latency & 32-Bit IPv4"
-            content={`Total Latency = sum(hop_rtt) = ${dnsResult.totalLatencyMs} ms\nIPv4 Dotted   = ${dnsResult.ip}\n32-Bit Binary = ${dnsResult.binaryOctets.join(".")}\nAddress Space = 2^32 = 4,294,967,296 addresses`}
+            title="Lookup Time & Address Math"
+            content={`Each directory hop adds round-trip travel time:\n  Total Time = ${dnsResult.hops.map((h) => `${h.latencyMs}`).join(" + ")} = ${dnsResult.totalLatencyMs} ms\n\nIPv4 Address = ${dnsResult.ip}\nAs 32 ON/OFF bits = ${dnsResult.binaryOctets.join(".")}\nTotal possible IPv4 addresses = 2^32 = 4.29 billion`}
           />
         ),
         codeContent: (
           <CodeMathPanel
-            title="DNS Wire Record (A)"
-            caption={`TTL ${dnsResult.ttlSeconds}s`}
-            content={`; QUESTION SECTION\n;${dnsResult.domain}.        IN   A\n\n; ANSWER SECTION\n${dnsResult.recordText}`}
+            title="Actual DNS Answer Record"
+            caption={`Expires in ${dnsResult.ttlSeconds}s`}
+            content={`; Browser asks: What is the IP address for ${dnsResult.domain}?\n\n; Answer returned:\n${dnsResult.recordText}`}
           />
         ),
         insightContent: (
           <p className="text-[var(--ink-muted)]">
-            Every DNS record carries a <span className="font-mono text-[var(--ink)]">TTL</span> (Time To Live). Short TTLs (like 60s) allow fast failover during outages, while longer TTLs reduce global lookup latency and resolver load.
+            Every saved address has an expiration timer (<span className="font-mono text-[var(--ink)]">TTL</span>). Short timers let companies move websites to backup servers quickly during outages, while longer timers make everyday browsing faster.
           </p>
         ),
       };
@@ -208,28 +236,58 @@ export function InternetTutorial({
 
     if (activeStep === 1) {
       const sample = packets[0];
+      const hasFailure = disabledNodes.length > 0 || disabledEdges.length > 0;
       return {
         summary:
-          "Rather than reserving a dedicated wire like old telephone circuits, the internet slices your message into small IP packets. Each router independently runs shortest-path graph algorithms (like Dijkstra / OSPF) to forward packets around congestion or cut fiber cables.",
+          "Instead of sending a whole webpage in one giant blob, the internet chops your message into tiny numbered pieces called packets. Smart intersections called routers automatically steer each packet along the fastest open road — even if a cable gets cut.",
+        everydayAnalogy: {
+          title: "Mailing a Book as Numbered Postcards",
+          text: "Imagine ripping a short letter into 4 numbered postcards and mailing them. If a highway bridge closes halfway there, the post office simply routes the remaining postcards over a detour road, and your friend puts #1, #2, #3, #4 back together.",
+        },
+        jargonBuster: [
+          {
+            term: "Packet",
+            plainEnglish: "One small numbered chunk of your message, stamped with 'From' and 'To' addresses.",
+          },
+          {
+            term: "MTU (Envelope Size)",
+            plainEnglish: "The maximum number of characters/bytes allowed inside a single packet envelope.",
+          },
+          {
+            term: "Router & Dijkstra's Algorithm",
+            plainEnglish: "Network intersections that automatically calculate the shortest, fastest open path across the map.",
+          },
+          {
+            term: "Checksum (Tamper Seal)",
+            plainEnglish: "A quick math fingerprint stamped on each packet so the receiver can tell if a bit got garbled in transit.",
+          },
+        ],
         challengePrompt:
-          "Click any intermediate router (e.g. IXP North) or fiber link in the mesh to simulate a failure and force Dijkstra to compute an alternate route.",
+          "Simulate a broken internet cable or offline router by clicking one of the middle routers on the map, and watch traffic automatically detour.",
+        challengeHint:
+          "Click the box labeled 'IXP North' (top middle of the map) or click any line with a millisecond badge to cut it.",
         challengeDone: completedStepIds.has("internet-2"),
+        liveNarration: !activeRoute.reachable
+          ? "You cut all paths between Client GW and Origin Edge! Right now the network is split in two — click 'Repair All' or re-enable a router to restore traffic."
+          : hasFailure
+            ? `Detour active! Because you disabled part of the primary path, routers recalculated a backup route (${activeRoute.path.join(" -> ")}) in ${activeRoute.totalLatencyMs} ms instead of ${baselineRoute.totalLatencyMs} ms.`
+            : `Your message is split into ${packets.length} small packets (${mtuBytes} bytes each). Currently they glide along the fastest path (${activeRoute.totalLatencyMs} ms) through IXP North.`,
         mathContent: (
           <CodeMathPanel
-            title="RFC 1071 16-Bit Checksum & Dijkstra"
-            content={`Packet #1 Raw 16-bit Sum : 0x${sample.checksum.sum.toString(16).toUpperCase()}\nFolded Carry Sum         : 0x${sample.checksum.folded.toString(16).toUpperCase()}\nOne's Complement (~sum)  : ${sample.checksum.hex}\n\nShortest Path Cost       : ${activeRoute.reachable ? `${activeRoute.totalLatencyMs} ms` : "UNREACHABLE"}`}
+            title="Tamper Seal (Checksum) & Shortest Path"
+            content={`Packet #1 characters are added as 16-bit numbers:\n  Raw Sum       = 0x${sample.checksum.sum.toString(16).toUpperCase()}\n  Tamper Seal   = ${sample.checksum.hex} (flipped bits)\n\nFastest Open Route Cost = ${activeRoute.reachable ? `${activeRoute.totalLatencyMs} ms` : "No path open"}`}
           />
         ),
         codeContent: (
           <CodeMathPanel
-            title="Packet #1 Header & Payload"
+            title="Inside Packet #1"
             caption={`${sample.bytes.length} bytes`}
-            content={`SRC_IP : ${sample.srcIp}\nDST_IP : ${sample.dstIp}\nSEQ    : ${sample.seq} / ${sample.totalPackets}   TTL: ${sample.ttl}\nCSUM   : ${sample.checksum.hex}\nHEX    : ${sample.hexBytes.join(" ")}\nTEXT   : "${sample.payloadText}"`}
+            content={`FROM     : ${sample.srcIp}\nTO       : ${sample.dstIp}\nPIECE    : ${sample.seq} of ${sample.totalPackets}\nSEAL     : ${sample.checksum.hex}\nRAW HEX  : ${sample.hexBytes.join(" ")}\nMESSAGE  : "${sample.payloadText}"`}
           />
         ),
         insightContent: (
           <p className="text-[var(--ink-muted)]">
-            Packet switching is why the internet survives severed undersea cables: routers recalculate <span className="font-mono text-[var(--ink)]">O((V + E) log V)</span> shortest paths dynamically without the application even noticing a broken link.
+            This detour design is why the internet does not collapse when an undersea fiber cable gets snagged by a ship anchor — routers simply pick the next shortest path on the graph.
           </p>
         ),
       };
@@ -240,25 +298,52 @@ export function InternetTutorial({
       const lastEv = visibleEvents[visibleEvents.length - 1];
       return {
         summary:
-          "IP is best-effort: packets can vanish, arrive out of order, or flip bits. TCP wraps IP in a stateful reliability protocol using a 3-way handshake (SYN, SYN-ACK, ACK), byte sequence numbers, duplicate ACKs, and congestion window (cwnd) backoff.",
+          "Basic internet packets can vanish in traffic jams or arrive with garbled letters. TCP is the polite delivery agreement that starts with a 3-step 'Can you hear me?' handshake, numbers every piece, and automatically resends anything that goes missing.",
+        everydayAnalogy: {
+          title: "Registered Mail with Delivery Receipts",
+          text: "Before mailing valuables, you call your friend ('Ready?' -> 'Yes, ready!' -> 'Sending now!'). After every box arrives, they text back 'Got box #1!'. If box #2 never shows up, they text 'Still waiting for #2!' so you ship a fresh copy.",
+        },
+        jargonBuster: [
+          {
+            term: "3-Way Handshake (SYN / SYN-ACK / ACK)",
+            plainEnglish: "The quick 3-message greeting two computers exchange before sending real data.",
+          },
+          {
+            term: "Sequence & ACK Numbers",
+            plainEnglish: "Page numbers stamped on every piece so the receiver knows the exact order and what is missing.",
+          },
+          {
+            term: "Retransmission",
+            plainEnglish: "Automatically re-sending a lost or garbled piece until the receiver confirms it arrived cleanly.",
+          },
+          {
+            term: "Congestion Window (cwnd)",
+            plainEnglish: "The sender's speed limit. If a packet gets lost, TCP slows down by half so it does not worsen a traffic jam.",
+          },
+        ],
         challengePrompt:
-          "Enable 'Drop Packet #2' or 'Corrupt Checksum #3', then click Play All (or Step) through the end to watch TCP detect the loss and retransmit.",
+          "Cause a delivery problem by losing Postcard #2 or smudging Postcard #3, then click 'Play All' to watch TCP automatically fix the mistake.",
+        challengeHint:
+          "Click 'Lose Postcard #2 (Drop Packet)' at the top left, then click the blue 'Play All' button.",
         challengeDone: completedStepIds.has("internet-3"),
+        liveNarration: lastEv
+          ? `Step ${tcpCursor} of ${tcpSim.events.length}: ${lastEv.note}`
+          : "Click Step or Play All to watch the Client and Server greet each other and deliver all 4 numbered pieces.",
         mathContent: (
           <CodeMathPanel
-            title="Sequence Arithmetic & Congestion Control"
-            content={`Next ACK       = SEQ + payload_bytes\nActive Event   = ${lastEv ? `${lastEv.type} (SEQ=${lastEv.seq}, ACK=${lastEv.ack})` : "Idle"}\nCongestion Win = ${lastEv ? lastEv.cwnd : 1} MSS (halves on packet loss)\nRetransmits    = ${tcpSim.retransmissions}`}
+            title="Tracking Missing Bytes & Speed Limit"
+            content={`Next Expected Byte = Current Page (SEQ) + Piece Size\nCurrent Event      = ${lastEv ? `${lastEv.type} (SEQ=${lastEv.seq}, ACK=${lastEv.ack})` : "Waiting"}\nCurrent Speed Cap  = ${lastEv ? lastEv.cwnd : 1} packets at once\nResent Pieces      = ${tcpSim.retransmissions}`}
           />
         ),
         codeContent: (
           <CodeMathPanel
-            title="TCP Reliability State Loop"
-            content={`if (checksum(segment) !== segment.checksum) {\n  discard(segment);\n  sendDupAck(expectedSeq);\n} else if (segment.seq === expectedSeq) {\n  deliver(segment.payload);\n  expectedSeq += segment.payload.length;\n  sendAck(expectedSeq);\n}`}
+            title="How TCP Decides to Resend"
+            content={`if (tamperSealFailed || packetMissing) {\n  // Ask sender to resend this exact piece\n  sendReceipt("Still waiting for " + expectedByte);\n} else {\n  savePieceInOrder(packet);\n  expectedByte += packet.length;\n  sendReceipt("Got it! Send " + expectedByte);\n}`}
           />
         ),
         insightContent: (
           <p className="text-[var(--ink-muted)]">
-            TCP uses packet loss as a congestion signal. When a segment drops, TCP does not just retransmit — it cuts its <span className="font-mono text-[var(--ink)]">cwnd</span> in half (multiplicative decrease) so millions of clients do not collapse a congested router together.
+            Whenever a packet disappears, TCP treats it as a sign of road congestion and cuts its sending speed in half — keeping billions of devices from overwhelming the internet at once.
           </p>
         ),
       };
@@ -267,25 +352,46 @@ export function InternetTutorial({
     if (activeStep === 3) {
       return {
         summary:
-          "How do two strangers agree on a secret encryption key over a public wire that anyone can eavesdrop on? TLS 1.3 uses Diffie-Hellman modular arithmetic: exponentiation mod prime p is fast in one direction, but reversing it (the Discrete Logarithm Problem) is computationally infeasible.",
+          "When you log into your bank over public Wi-Fi, strangers can see every packet flying through the air. HTTPS solves this using a clever one-way math trick (Diffie-Hellman) that lets your browser and the bank agree on a secret password in plain sight.",
+        everydayAnalogy: {
+          title: "Mixing Secret Paint Colors in Public",
+          text: "Suppose you and a friend start with public yellow paint. You secretly add red (making orange) and mail it; they secretly add blue (making green) and mail it. You add your secret red to their green, and they add their secret blue to your orange — you both get the exact same secret brown, while an eavesdropper cannot un-mix the paint!",
+        },
+        jargonBuster: [
+          {
+            term: "HTTPS / TLS 1.3",
+            plainEnglish: "The padlock in your browser bar that scrambles data so Wi-Fi snoops only see gibberish.",
+          },
+          {
+            term: "Modulo (mod p)",
+            plainEnglish: "Clock arithmetic: divide by p and keep only the remainder. Easy to go forward, brutally hard to reverse.",
+          },
+          {
+            term: "Shared Secret (S)",
+            plainEnglish: "The identical lockbox key both sides independently arrive at without ever sending it over the wire.",
+          },
+        ],
         challengePrompt:
-          "Adjust both Alice's secret (a) and Bob's secret (b) sliders and verify that both compute the exact same shared secret S while Eve only sees p, g, A, and B.",
+          "Slide BOTH Alice's secret number and Bob's secret number to new values and verify that both still end up with the exact same Shared Key.",
+        challengeHint:
+          "Drag the 'Alice Secret Number' slider on the left AND the 'Bob Secret Number' slider on the right.",
         challengeDone: completedStepIds.has("internet-4"),
+        liveNarration: `Alice picked secret ${aliceSecret} and Bob picked secret ${bobSecret}. Even though Eve on the public wire saw ${dhResult.A} and ${dhResult.B}, both Alice and Bob independently landed on the exact same secret lock key: ${dhResult.aliceShared}!`,
         mathContent: (
           <CodeMathPanel
-            title="Diffie-Hellman Modular Identity"
-            content={`Public:  p = ${dhResult.p},  g = ${dhResult.g}\nAlice:   A = ${dhResult.g}^${dhResult.aliceSecret} mod ${dhResult.p} = ${dhResult.A}\nBob:     B = ${dhResult.g}^${dhResult.bobSecret} mod ${dhResult.p} = ${dhResult.B}\n\nShared Secret:\nAlice:   S = B^a mod p = ${dhResult.B}^${dhResult.aliceSecret} mod ${dhResult.p} = ${dhResult.aliceShared}\nBob:     S = A^b mod p = ${dhResult.A}^${dhResult.bobSecret} mod ${dhResult.p} = ${dhResult.bobShared}\nIdentity: (g^b)^a = g^(ab) = (g^a)^b (mod p)`}
+            title="Why Both Sides Always Match"
+            content={`Shared Public Clock: p = ${dhResult.p}, Base g = ${dhResult.g}\n\n1. Alice mixes her secret (${dhResult.aliceSecret}):\n   A = ${dhResult.g}^${dhResult.aliceSecret} mod ${dhResult.p} = ${dhResult.A}  (sent publicly)\n\n2. Bob mixes his secret (${dhResult.bobSecret}):\n   B = ${dhResult.g}^${dhResult.bobSecret} mod ${dhResult.p} = ${dhResult.B}  (sent publicly)\n\n3. Both mix the other's public result with their own secret:\n   Alice: ${dhResult.B}^${dhResult.aliceSecret} mod ${dhResult.p} = ${dhResult.aliceShared}\n   Bob  : ${dhResult.A}^${dhResult.bobSecret} mod ${dhResult.p} = ${dhResult.bobShared}`}
           />
         ),
         codeContent: (
           <CodeMathPanel
-            title="Square-and-Multiply modPow (O(log e))"
-            content={`function modPow(base: bigint, exp: bigint, mod: bigint) {\n  let res = 1n;\n  base %= mod;\n  while (exp > 0n) {\n    if (exp & 1n) res = (res * base) % mod;\n    exp >>= 1n;\n    base = (base * base) % mod;\n  }\n  return res;\n}`}
+            title="Fast Modular Power Function"
+            content={`// Computes (base ^ secret) % prime safely\nfunction modPow(base: bigint, exp: bigint, mod: bigint) {\n  let res = 1n;\n  base %= mod;\n  while (exp > 0n) {\n    if (exp & 1n) res = (res * base) % mod;\n    exp >>= 1n;\n    base = (base * base) % mod;\n  }\n  return res;\n}`}
           />
         ),
         insightContent: (
           <p className="text-[var(--ink-muted)]">
-            Real HTTPS uses Elliptic-Curve Diffie-Hellman (<span className="font-mono text-[var(--ink)]">X25519</span>) with 256-bit keys rather than small primes like 23, then feeds the shared secret into <span className="font-mono text-[var(--ink)]">AES-GCM</span> for high-speed symmetric encryption.
+            Real HTTPS uses numbers hundreds of digits long instead of 23. Even the fastest supercomputers on Earth would take longer than the age of the universe to reverse-engineer Alice&apos;s secret from the public wire.
           </p>
         ),
       };
@@ -293,26 +399,50 @@ export function InternetTutorial({
 
     return {
       summary:
-        "Even with a gigabit fiber plan, physics sets a hard speed limit: light travels through glass fiber at ~200,000 km/s. Every round-trip (DNS, TCP, TLS, HTTP) multiplies that distance penalty — which is why HTTP/2 multiplexing and CDNs matter so much.",
+        "Even with the fastest home Wi-Fi money can buy, websites hosted across an ocean still feel slower. Why? Light itself takes physical time to travel through glass fiber cables — and older HTTP/1.1 wastes extra round-trips waiting in line.",
+      everydayAnalogy: {
+        title: "One Delivery Truck vs Packing One Truck Together",
+        text: "HTTP/1.1 is like sending a delivery truck across the country for bread, waiting for it to return, then sending it again for milk. HTTP/2 packs the bread, milk, and eggs onto the same truck at once — cutting out wasted round-trips.",
+      },
+      jargonBuster: [
+        {
+          term: "Round-Trip Time (RTT)",
+          plainEnglish: "How long a signal takes to travel from your device to the server and back — limited by the speed of light.",
+        },
+        {
+          term: "Bandwidth (Mbps)",
+          plainEnglish: "How wide the highway is (how much data fits per second), NOT how fast a single car drives.",
+        },
+        {
+          term: "HTTP/2 Multiplexing",
+          plainEnglish: "Sending multiple images, scripts, and styles at the same time over a single connection.",
+        },
+      ],
       challengePrompt:
-        "Set Distance to at least 5,000 km and switch from HTTP/1.1 to HTTP/2 to see multiplexing eliminate head-of-line round-trip stalls.",
+        "Keep the distance over 5,000 km (an ocean away) and switch from HTTP/1.1 to HTTP/2 to see how much load time disappears.",
+      challengeHint:
+        "Make sure 'Distance to Server' is at least 5,000 km, then click the 'HTTP/2' button on the right.",
       challengeDone: completedStepIds.has("internet-5"),
+      liveNarration:
+        httpVersion === "2"
+          ? `With HTTP/2 across ${distanceKm.toLocaleString()} km, files travel together instead of waiting in line — loading the page in ${waterfall.totalMs} ms (each round-trip takes ${waterfall.rttMs} ms at light speed).`
+          : `With older HTTP/1.1 across ${distanceKm.toLocaleString()} km, your browser waits through extra back-and-forth trips (${waterfall.rttMs} ms each), stretching total load time to ${waterfall.totalMs} ms. Try switching to HTTP/2!`,
       mathContent: (
         <CodeMathPanel
-          title="Fiber Physics & Bandwidth-Delay Product"
-          content={`Speed of Light in Fiber = 200,000 km/s (200 km/ms)\nPropagation RTT         = 2 * ${distanceKm} / 200 + 6 = ${waterfall.rttMs} ms\nBandwidth-Delay Product = ${bandwidthMbps} Mbps * ${waterfall.rttMs} ms = ${waterfall.bdpKb} KB\nTotal Page Load         = ${waterfall.totalMs} ms`}
+          title="Speed of Light in Fiber Math"
+          content={`Light speed in glass fiber = 200,000 km per second\nOne Round-Trip (there & back) = 2 * ${distanceKm} / 200 + 6 = ${waterfall.rttMs} ms\n\nTotal Page Load (${httpVersion}) = ${waterfall.totalMs} ms\nData in flight at once (BDP) = ${waterfall.bdpKb} KB`}
         />
       ),
       codeContent: (
         <CodeMathPanel
-          title={`HTTP/${httpVersion} Wire Exchange`}
+          title={`HTTP/${httpVersion} Browser Request & Reply`}
           caption="200 OK"
-          content={`> GET /index.html HTTP/${httpVersion}\n> Host: ${dnsResult.domain}\n> Accept-Encoding: br, gzip\n\n< HTTP/${httpVersion} 200 OK\n< Content-Type: text/html; charset=utf-8\n< Content-Length: ${payloadKb * 1024}`}
+          content={`Browser asks:\n  GET /index.html HTTP/${httpVersion}\n  Host: ${dnsResult.domain}\n\nServer replies:\n  HTTP/${httpVersion} 200 OK\n  Content-Type: text/html\n  Size: ${payloadKb} KB`}
         />
       ),
       insightContent: (
         <p className="text-[var(--ink-muted)]">
-          Notice that past ~50 Mbps, doubling your bandwidth barely reduces load time on long-distance links — latency (RTT) dominates. Placing servers closer via an Edge CDN shrinks <span className="font-mono text-[var(--ink)]">distanceKm</span> directly.
+          Try dragging Bandwidth from 100 Mbps to 1,000 Mbps: notice how little the total time changes on long distances! That is why companies put copies of their websites in nearby cities (CDNs) to shorten physical distance.
         </p>
       ),
     };
@@ -320,13 +450,19 @@ export function InternetTutorial({
     activeStep,
     completedStepIds,
     dnsResult,
+    cacheWarm,
     packets,
+    mtuBytes,
+    disabledNodes,
+    disabledEdges,
     activeRoute,
+    baselineRoute,
     tcpSim,
     tcpCursor,
+    aliceSecret,
+    bobSecret,
     dhResult,
     distanceKm,
-    bandwidthMbps,
     payloadKb,
     httpVersion,
     waterfall,
@@ -344,6 +480,7 @@ export function InternetTutorial({
       guide={guide}
       sandboxMode={sandboxMode}
       onToggleSandbox={onToggleSandbox}
+      learningLevel={learningLevel}
     >
       {/* STEP 1: DNS RESOLUTION */}
       {activeStep === 0 && (
@@ -368,8 +505,8 @@ export function InternetTutorial({
                 type="text"
                 value={domain}
                 onChange={(e) => setDomain(e.target.value)}
-                aria-label="Custom domain name"
-                placeholder="example.com"
+                aria-label="Try any website name"
+                placeholder="type any website..."
                 className="w-40 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-mono text-xs text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
               />
             </div>
@@ -384,7 +521,7 @@ export function InternetTutorial({
               }`}
             >
               <Zap className="h-3.5 w-3.5" />
-              Cache: {cacheWarm ? "WARM (Hit)" : "COLD (Recursive)"}
+              Memory Shortcut (DNS Cache): {cacheWarm ? "Saved — Instant!" : "Empty — Full Lookup"}
             </button>
           </div>
 
@@ -392,10 +529,10 @@ export function InternetTutorial({
           <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
             <div className="mb-3 flex items-center justify-between">
               <span className="font-mono text-xs uppercase tracking-wider text-[var(--ink-muted)]">
-                Hierarchical Lookup Trace
+                Step-by-Step Phonebook Search
               </span>
               <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 font-mono text-xs font-semibold text-[var(--accent)]">
-                Total: {dnsResult.totalLatencyMs} ms
+                Total Time: {dnsResult.totalLatencyMs} ms
               </span>
             </div>
 
@@ -423,7 +560,13 @@ export function InternetTutorial({
                                 : "bg-[var(--surface)] text-[var(--ink-muted)]"
                           }`}
                         >
-                          {hop.status}
+                          {hop.status === "hit"
+                            ? "found locally"
+                            : hop.status === "answer"
+                              ? "final answer"
+                              : hop.status === "referral"
+                                ? "points next"
+                                : "not saved"}
                         </span>
                       </div>
                       <p className="mt-0.5 text-xs text-[var(--ink-muted)]">{hop.detail}</p>
@@ -439,10 +582,10 @@ export function InternetTutorial({
 
           {/* IPv4 Binary Octet Breakdown */}
           <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-wider text-[var(--ink-muted)]">
                 <Globe className="h-3.5 w-3.5 text-[var(--accent)]" />
-                Resolved IPv4 32-Bit Representation
+                The Hidden Street Address (4 Numbers = 32 Bits)
               </span>
               <span className="font-mono text-sm font-semibold text-[var(--ink)]">
                 {dnsResult.ip}
@@ -455,7 +598,7 @@ export function InternetTutorial({
                   className="rounded-lg border border-[var(--border)] bg-[var(--inset)] p-3 text-center"
                 >
                   <div className="font-mono text-[10px] uppercase text-[var(--ink-muted)]">
-                    Octet {idx + 1}
+                    Part {idx + 1} (Octet)
                   </div>
                   <div className="mt-1 font-mono text-xl font-bold text-[var(--ink)]">
                     {octet}
@@ -476,7 +619,7 @@ export function InternetTutorial({
           <div className="grid grid-cols-1 gap-3 border-b border-[var(--border)] pb-4 sm:grid-cols-12 sm:items-end">
             <div className="sm:col-span-7">
               <label className="mb-1 block font-mono text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
-                Application Payload Message
+                Your Message to Send
               </label>
               <input
                 type="text"
@@ -487,8 +630,8 @@ export function InternetTutorial({
             </div>
             <div className="sm:col-span-5">
               <div className="mb-1 flex items-center justify-between font-mono text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
-                <span>MTU Chunk Size</span>
-                <span className="text-[var(--ink)]">{mtuBytes} bytes</span>
+                <span>Envelope Size (MTU)</span>
+                <span className="text-[var(--ink)]">{mtuBytes} letters/piece</span>
               </div>
               <input
                 type="range"
@@ -506,7 +649,7 @@ export function InternetTutorial({
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-wider text-[var(--ink-muted)]">
                 <Router className="h-3.5 w-3.5 text-[var(--accent)]" />
-                Click any router or fiber link to simulate a failure
+                Click any middle router or road to break it
               </span>
               <div className="flex items-center gap-2">
                 <span
@@ -517,8 +660,8 @@ export function InternetTutorial({
                   }`}
                 >
                   {activeRoute.reachable
-                    ? `Optimal Path: ${activeRoute.totalLatencyMs} ms (Baseline ${baselineRoute.totalLatencyMs} ms)`
-                    : "Network Partitioned (No Route)"}
+                    ? `Fastest Route: ${activeRoute.totalLatencyMs} ms (Normal ${baselineRoute.totalLatencyMs} ms)`
+                    : "Disconnected (No Open Road)"}
                 </span>
                 {(disabledNodes.length > 0 || disabledEdges.length > 0) && (
                   <button
@@ -540,7 +683,7 @@ export function InternetTutorial({
               viewBox="0 0 710 300"
               className="w-full h-auto"
               role="img"
-              aria-label="Interactive router mesh running Dijkstra shortest path"
+              aria-label="Interactive router map automatically finding the fastest open path"
             >
               {ROUTER_EDGES.map((edge) => {
                 const from = ROUTER_NODES.find((n) => n.id === edge.from)!;
@@ -667,7 +810,7 @@ export function InternetTutorial({
                       fontFamily="var(--font-mono)"
                       fill={isDisabled ? "var(--accent-danger)" : "var(--ink-muted)"}
                     >
-                      {isDisabled ? "OFFLINE" : node.locked ? "ENDPOINT" : "ONLINE"}
+                      {isDisabled ? "OFFLINE" : node.locked ? "ENDPOINT" : "CLICK TO CUT"}
                     </text>
                   </g>
                 );
@@ -678,7 +821,7 @@ export function InternetTutorial({
           {/* Generated Packets Strip */}
           <div className="space-y-2">
             <div className="font-mono text-xs uppercase tracking-wider text-[var(--ink-muted)]">
-              Packetized Payload ({packets.length} IP packets)
+              Your Message Sliced into {packets.length} Numbered Postcards (Packets)
             </div>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
               {packets.map((pkt) => (
@@ -688,17 +831,17 @@ export function InternetTutorial({
                 >
                   <div className="flex items-center justify-between border-b border-[var(--border)] pb-1.5">
                     <span className="font-semibold text-[var(--accent)]">
-                      PKT #{pkt.seq}/{pkt.totalPackets}
+                      Postcard #{pkt.seq} of {pkt.totalPackets}
                     </span>
                     <span className="text-[11px] text-[var(--ink-muted)]">
-                      CSUM {pkt.checksum.hex}
+                      Seal {pkt.checksum.hex}
                     </span>
                   </div>
                   <div className="mt-2 truncate text-[var(--ink)]">
                     &quot;{pkt.payloadText}&quot;
                   </div>
                   <div className="mt-1 truncate text-[10px] text-[var(--ink-muted)]">
-                    {pkt.hexBytes.join(" ")}
+                    Bytes: {pkt.hexBytes.join(" ")}
                   </div>
                 </div>
               ))}
@@ -727,7 +870,7 @@ export function InternetTutorial({
                 }`}
               >
                 <AlertTriangle className="h-3.5 w-3.5" />
-                {droppedPacket === 2 ? "Dropping Packet #2" : "Drop Packet #2"}
+                {droppedPacket === 2 ? "Losing Postcard #2 (Active)" : "Lose Postcard #2 (Drop Packet)"}
               </button>
               <button
                 type="button"
@@ -744,7 +887,7 @@ export function InternetTutorial({
                 }`}
               >
                 <ShieldAlert className="h-3.5 w-3.5" />
-                {corruptedPacket === 3 ? "Corrupting Packet #3" : "Corrupt Checksum #3"}
+                {corruptedPacket === 3 ? "Smudging Postcard #3 (Active)" : "Smudge Postcard #3 (Corrupt)"}
               </button>
             </div>
 
@@ -772,7 +915,7 @@ export function InternetTutorial({
                 className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink)] hover:bg-[var(--inset)] disabled:opacity-40"
               >
                 <StepForward className="h-3.5 w-3.5" />
-                Step
+                Next Step
               </button>
               <button
                 type="button"
@@ -783,7 +926,7 @@ export function InternetTutorial({
                 className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink)] hover:bg-[var(--inset)]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                Reset
+                Restart
               </button>
             </div>
           </div>
@@ -791,9 +934,9 @@ export function InternetTutorial({
           {/* Sequence Ladder */}
           <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
             <div className="mb-3 grid grid-cols-12 border-b border-[var(--border)] pb-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-              <div className="col-span-3">Client (Sender)</div>
-              <div className="col-span-6 text-center">Wire Exchange</div>
-              <div className="col-span-3 text-right">Server (Receiver)</div>
+              <div className="col-span-4">Your Device (Sender)</div>
+              <div className="col-span-4 text-center">Delivery Log</div>
+              <div className="col-span-4 text-right">Website (Receiver)</div>
             </div>
 
             <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
@@ -814,7 +957,7 @@ export function InternetTutorial({
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 font-mono">
                       <span className="font-semibold text-[var(--ink)]">
-                        {isClientToServer ? "CLIENT -> SERVER" : "SERVER -> CLIENT"}
+                        {isClientToServer ? "YOU -> WEBSITE" : "WEBSITE -> YOU"}
                       </span>
                       <span
                         className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
@@ -829,7 +972,7 @@ export function InternetTutorial({
                         {ev.packetIndex ? ` #${ev.packetIndex}` : ""}
                       </span>
                       <span className="text-[11px] text-[var(--ink-muted)]">
-                        SEQ={ev.seq} ACK={ev.ack} cwnd={ev.cwnd}
+                        Page={ev.seq} Receipt={ev.ack} Speed={ev.cwnd}
                       </span>
                     </div>
                     <p className="mt-1 text-[11px] text-[var(--ink-muted)]">{ev.note}</p>
@@ -840,10 +983,10 @@ export function InternetTutorial({
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3 font-mono text-xs">
               <span className="text-[var(--ink-muted)]">
-                Event {tcpCursor} / {tcpSim.events.length}
+                Showing {tcpCursor} of {tcpSim.events.length} messages
               </span>
               <span className="text-[var(--ink)]">
-                Reassembled Stream:{" "}
+                Final Order Received:{" "}
                 <strong className="text-[var(--accent-payments)]">
                   [{tcpSim.deliveredOrder.join(", ")}]
                 </strong>
@@ -879,7 +1022,7 @@ export function InternetTutorial({
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-payments-soft)] px-3 py-1 font-mono text-xs font-semibold text-[var(--accent-payments)]">
               <Lock className="h-3.5 w-3.5" />
-              Shared Key S = {dhResult.aliceShared} (Match)
+              Matching Secret Key = {dhResult.aliceShared}
             </span>
           </div>
 
@@ -887,11 +1030,11 @@ export function InternetTutorial({
             {/* Alice Private */}
             <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
               <div className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">
-                Alice (Browser) — Private
+                Alice (Your Browser) — Private
               </div>
               <div>
                 <div className="flex justify-between font-mono text-xs">
-                  <span>Secret a</span>
+                  <span>Alice Secret Number (a)</span>
                   <strong>{aliceSecret}</strong>
                 </div>
                 <input
@@ -907,13 +1050,13 @@ export function InternetTutorial({
                 />
               </div>
               <div className="rounded bg-[var(--inset)] p-2.5 font-mono text-xs space-y-1">
-                <div className="text-[var(--ink-muted)]">1. Compute Public A:</div>
+                <div className="text-[var(--ink-muted)]">1. Mix public base ({dhResult.g}) with secret:</div>
                 <div>
-                  {dhResult.g}^{aliceSecret} mod {dhResult.p} = <strong>{dhResult.A}</strong>
+                  Sends Public Mix A = <strong>{dhResult.A}</strong>
                 </div>
-                <div className="pt-1 text-[var(--ink-muted)]">2. Mix Bob&apos;s B ({dhResult.B}):</div>
+                <div className="pt-1 text-[var(--ink-muted)]">2. Mix Bob&apos;s public B ({dhResult.B}) with her secret:</div>
                 <div className="text-[var(--accent-payments)] font-semibold">
-                  {dhResult.B}^{aliceSecret} mod {dhResult.p} = {dhResult.aliceShared}
+                  Final Secret Key = {dhResult.aliceShared}
                 </div>
               </div>
             </div>
@@ -921,32 +1064,30 @@ export function InternetTutorial({
             {/* Public Wire (Eve) */}
             <div className="rounded-lg border border-dashed border-[var(--accent-danger)] bg-[var(--surface)] p-4 space-y-3">
               <div className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--accent-danger)]">
-                Public Wire (Eve Observes)
+                Public Wi-Fi (Eve Listening)
               </div>
               <p className="text-xs text-[var(--ink-muted)]">
-                Eve intercepts every packet on the network, but never sees private secrets{" "}
-                <span className="font-mono text-[var(--ink)]">a</span> or{" "}
-                <span className="font-mono text-[var(--ink)]">b</span>.
+                Eve sees every public number flying across the air, but she never sees Alice&apos;s secret or Bob&apos;s secret.
               </p>
               <div className="rounded bg-[var(--inset)] p-3 font-mono text-xs space-y-1.5">
                 <div className="flex justify-between">
-                  <span className="text-[var(--ink-muted)]">Prime p:</span>
+                  <span className="text-[var(--ink-muted)]">Public Clock (p):</span>
                   <span>{dhResult.eveObserved.p}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[var(--ink-muted)]">Generator g:</span>
+                  <span className="text-[var(--ink-muted)]">Public Base (g):</span>
                   <span>{dhResult.eveObserved.g}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[var(--ink-muted)]">Alice sends A:</span>
+                  <span className="text-[var(--ink-muted)]">Alice&apos;s Public Mix (A):</span>
                   <strong>{dhResult.eveObserved.A}</strong>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[var(--ink-muted)]">Bob sends B:</span>
+                  <span className="text-[var(--ink-muted)]">Bob&apos;s Public Mix (B):</span>
                   <strong>{dhResult.eveObserved.B}</strong>
                 </div>
                 <div className="border-t border-[var(--border)] pt-1.5 text-[11px] text-[var(--accent-danger)]">
-                  Eve knows p, g, A, B — not S ({dhResult.aliceShared})
+                  Eve cannot un-mix A &amp; B to get Secret Key ({dhResult.aliceShared})
                 </div>
               </div>
             </div>
@@ -954,11 +1095,11 @@ export function InternetTutorial({
             {/* Bob Private */}
             <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
               <div className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">
-                Bob (Server) — Private
+                Bob (Bank Website) — Private
               </div>
               <div>
                 <div className="flex justify-between font-mono text-xs">
-                  <span>Secret b</span>
+                  <span>Bob Secret Number (b)</span>
                   <strong>{bobSecret}</strong>
                 </div>
                 <input
@@ -974,13 +1115,13 @@ export function InternetTutorial({
                 />
               </div>
               <div className="rounded bg-[var(--inset)] p-2.5 font-mono text-xs space-y-1">
-                <div className="text-[var(--ink-muted)]">1. Compute Public B:</div>
+                <div className="text-[var(--ink-muted)]">1. Mix public base ({dhResult.g}) with secret:</div>
                 <div>
-                  {dhResult.g}^{bobSecret} mod {dhResult.p} = <strong>{dhResult.B}</strong>
+                  Sends Public Mix B = <strong>{dhResult.B}</strong>
                 </div>
-                <div className="pt-1 text-[var(--ink-muted)]">2. Mix Alice&apos;s A ({dhResult.A}):</div>
+                <div className="pt-1 text-[var(--ink-muted)]">2. Mix Alice&apos;s public A ({dhResult.A}) with his secret:</div>
                 <div className="text-[var(--accent-payments)] font-semibold">
-                  {dhResult.A}^{bobSecret} mod {dhResult.p} = {dhResult.bobShared}
+                  Final Secret Key = {dhResult.bobShared}
                 </div>
               </div>
             </div>
@@ -994,7 +1135,7 @@ export function InternetTutorial({
           <div className="grid grid-cols-1 gap-4 border-b border-[var(--border)] pb-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <div className="flex justify-between font-mono text-[11px] text-[var(--ink-muted)]">
-                <span>Fiber Distance</span>
+                <span>Distance to Server</span>
                 <strong className="text-[var(--ink)]">{distanceKm.toLocaleString()} km</strong>
               </div>
               <input
@@ -1010,7 +1151,7 @@ export function InternetTutorial({
 
             <div>
               <div className="flex justify-between font-mono text-[11px] text-[var(--ink-muted)]">
-                <span>Bandwidth</span>
+                <span>Internet Speed</span>
                 <strong className="text-[var(--ink)]">{bandwidthMbps} Mbps</strong>
               </div>
               <input
@@ -1026,7 +1167,7 @@ export function InternetTutorial({
 
             <div>
               <div className="flex justify-between font-mono text-[11px] text-[var(--ink-muted)]">
-                <span>Payload Size</span>
+                <span>Page Size</span>
                 <strong className="text-[var(--ink)]">{payloadKb} KB</strong>
               </div>
               <input
@@ -1042,7 +1183,7 @@ export function InternetTutorial({
 
             <div>
               <div className="mb-1 font-mono text-[11px] text-[var(--ink-muted)]">
-                Protocol Version
+                Delivery Style (HTTP)
               </div>
               <div className="grid grid-cols-2 gap-1 rounded-md border border-[var(--border)] bg-[var(--inset)] p-0.5">
                 {(["1.1", "2"] as const).map((ver) => (
@@ -1067,14 +1208,14 @@ export function InternetTutorial({
           <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-mono text-xs uppercase tracking-wider text-[var(--ink-muted)]">
-                End-to-End Request Timing Waterfall
+                Every Millisecond From Pressing Enter to Seeing the Page
               </span>
               <div className="flex items-center gap-3 font-mono text-xs">
                 <span className="text-[var(--ink-muted)]">
-                  RTT: <strong className="text-[var(--ink)]">{waterfall.rttMs} ms</strong>
+                  1 Round-Trip: <strong className="text-[var(--ink)]">{waterfall.rttMs} ms</strong>
                 </span>
                 <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 font-semibold text-[var(--accent)]">
-                  Total: {waterfall.totalMs} ms
+                  Total Load: {waterfall.totalMs} ms
                 </span>
               </div>
             </div>

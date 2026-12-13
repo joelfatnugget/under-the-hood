@@ -26,7 +26,7 @@ import {
   type CpuPreset,
   type GateType,
 } from "@/lib/engines/computer";
-import { TUTORIAL_BY_ID } from "@/lib/tutorials";
+import { TUTORIAL_BY_ID, type LearningLevel } from "@/lib/tutorials";
 import { TutorialShell, type StepGuideContent } from "@/components/TutorialShell";
 import { CodeMathPanel } from "@/components/CodeMathPanel";
 
@@ -37,10 +37,19 @@ interface ComputerTutorialProps {
   onCompleteStep: (stepId: string) => void;
   sandboxMode: boolean;
   onToggleSandbox: (sandbox: boolean) => void;
+  learningLevel: LearningLevel;
 }
 
 const GATES: GateType[] = ["AND", "OR", "NOT", "NAND", "XOR"];
 const ALU_OPS: AluOp[] = ["ADD", "SUB", "AND", "XOR", "SHL"];
+
+const GATE_PLAIN_RULE: Record<GateType, string> = {
+  AND: "Turns ON only when BOTH switches A and B are ON.",
+  OR: "Turns ON when EITHER switch A or B (or both) is ON.",
+  NOT: "Always outputs the exact OPPOSITE of switch A.",
+  NAND: "Turns OFF only when both A and B are ON (the universal microchip brick).",
+  XOR: "Turns ON when switches A and B are DIFFERENT (one ON, one OFF).",
+};
 
 export function ComputerTutorial({
   activeStep,
@@ -49,6 +58,7 @@ export function ComputerTutorial({
   onCompleteStep,
   sandboxMode,
   onToggleSandbox,
+  learningLevel,
 }: ComputerTutorialProps) {
   const tutorial = TUTORIAL_BY_ID.computer;
 
@@ -73,7 +83,7 @@ export function ComputerTutorial({
   const [aluSrcB, setAluSrcB] = useState(1);
   const [aluDest, setAluDest] = useState(2);
   const [aluFlags, setAluFlags] = useState({ Z: false, C: false, N: false });
-  const [aluLog, setAluLog] = useState("Select operands and click Pulse Clock to execute.");
+  const [aluLog, setAluLog] = useState("Pick an operation above and click Run 1 Step (Pulse Clock).");
   const [aluRam, setAluRam] = useState<number[]>(() =>
     Array.from({ length: 16 }, (_, i) => (i < 4 ? (i + 1) * 10 : 0))
   );
@@ -137,7 +147,7 @@ export function ComputerTutorial({
       return next;
     });
     setAluFlags(res.flags);
-    setAluLog(`R${aluDest} <- ${res.expression}`);
+    setAluLog(`Saved ${res.result} into Hand R${aluDest} (${res.expression})`);
   };
 
   const selectCpuPreset = (id: CpuPreset["id"]) => {
@@ -150,29 +160,57 @@ export function ComputerTutorial({
     if (activeStep === 0) {
       const expansion =
         byteInfo.activePowers.length > 0
-          ? byteInfo.activePowers.map((p) => `2^${p.bitIndex} (${p.weight})`).join(" + ")
+          ? byteInfo.activePowers.map((p) => `${p.weight}`).join(" + ")
           : "0";
       return {
         summary:
-          "Inside a processor, there are only two reliable voltage states: LOW (0) and HIGH (1). By assigning powers of two to wire positions, a single 8-bit byte represents unsigned integers (0..255), signed Two's Complement integers (-128..127), hex bytes, or ASCII text.",
+          "Deep inside your laptop or phone, there are no letters, photos, or numbers — only billions of tiny electrical switches that are either OFF (0) or ON (1). By labeling 8 switches with doubling values (1, 2, 4, 8...), computers represent any number or keyboard letter.",
+        everydayAnalogy: {
+          title: "Eight Light Switches with Price Tags",
+          text: "Imagine 8 light switches on a wall labeled 128, 64, 32, 16, 8, 4, 2, and 1. Whatever switches you flip ON, you simply add their labels together. Want negative numbers too? Treat the leftmost switch (128) as -128!",
+        },
+        jargonBuster: [
+          {
+            term: "Bit (0 or 1)",
+            plainEnglish: "A single ON/OFF electrical switch — the smallest piece of information in any computer.",
+          },
+          {
+            term: "Byte (8 Bits)",
+            plainEnglish: "A row of 8 switches grouped together, capable of holding 256 different patterns (0 to 255).",
+          },
+          {
+            term: "Two's Complement",
+            plainEnglish: "The clever numbering trick where the leftmost switch counts as -128 so computers can handle negative numbers.",
+          },
+          {
+            term: "ASCII",
+            plainEnglish: "An agreed-upon chart matching numbers to keyboard characters (for example, 65 always means capital 'A').",
+          },
+        ],
         challengePrompt:
-          "Flip the Most Significant Bit (bit 7, weight 128) to 1 to create a negative number in Two's Complement.",
+          "Turn the leftmost switch (labeled 128 / Sign) ON to see how computers represent negative numbers.",
+        challengeHint:
+          "Click the very first switch box on the far left (labeled b7 / 128 / Sign) to flip it from 0 to 1.",
         challengeDone: completedStepIds.has("computer-1"),
+        liveNarration:
+          byteInfo.signedTwosComplement < 0
+            ? `Your switches add up to ${byteInfo.unsigned} as a normal number, or ${byteInfo.signedTwosComplement} with negatives turned on (because the leftmost Sign switch is ON)!`
+            : `Active switches (${expansion}) add up to ${byteInfo.unsigned}. On your keyboard, the number ${byteInfo.unsigned} represents ${byteInfo.ascii}.`,
         mathContent: (
           <CodeMathPanel
-            title="Positional Binary Expansion"
-            content={`Unsigned = ${expansion}\n         = ${byteInfo.unsigned}\n\nTwo's Complement (MSB weight = -128):\nSigned   = ${byteInfo.bits[0] === 1 ? `${byteInfo.unsigned} - 256 = ` : ""}${byteInfo.signedTwosComplement}`}
+            title="Adding the Lit Switches"
+            content={`Lit Switch Values = ${expansion}\nNormal Total      = ${byteInfo.unsigned}\n\nWith Negative Numbers (leftmost switch = -128):\nSigned Value      = ${byteInfo.bits[0] === 1 ? `${byteInfo.unsigned} - 256 = ` : ""}${byteInfo.signedTwosComplement}`}
           />
         ),
         codeContent: (
           <CodeMathPanel
-            title="Multi-Format Byte View"
-            content={`BIN   : 0b${byteInfo.binary}\nHEX   : ${byteInfo.hex}\nUINT8 : ${byteInfo.unsigned}\nINT8  : ${byteInfo.signedTwosComplement}\nASCII : ${byteInfo.ascii}`}
+            title="Same 8 Switches, Four Ways to Read Them"
+            content={`Binary (Switches) : ${byteInfo.binary}\nShorthand (Hex)   : ${byteInfo.hex}\nNormal Number     : ${byteInfo.unsigned}\nWith Negatives    : ${byteInfo.signedTwosComplement}\nKeyboard Letter   : ${byteInfo.ascii}`}
           />
         ),
         insightContent: (
           <p className="text-[var(--ink-muted)]">
-            Two&apos;s Complement is clever because the exact same binary addition circuit works for both positive and negative numbers without needing a separate subtraction circuit.
+            A computer does not inherently know if <span className="font-mono text-[var(--ink)]">01000001</span> is the number 65, the letter &apos;A&apos;, or a shade of dark blue — the app reading those switches decides how to display them!
           </p>
         ),
       };
@@ -181,29 +219,56 @@ export function ComputerTutorial({
     if (activeStep === 1) {
       return {
         summary:
-          "Transistors act as microscopic voltage-controlled switches. Combining just a few transistors creates Boolean logic gates (AND, OR, NOT, NAND, XOR). Remarkably, NAND is functionally complete: an entire modern CPU can be built exclusively from NAND gates.",
+          "Once we have ON/OFF switches, how does a computer make decisions? It connects microscopic switches (transistors) into simple rule boxes called Logic Gates. Amazingly, one single gate type — NAND — can be combined to build every other gate in an entire computer.",
+        everydayAnalogy: {
+          title: "Security Doors with Simple Rules",
+          text: "An AND gate is a bank vault that needs TWO keys turned at the exact same time. An OR gate is a hallway light controlled by two switches — either one turns it on. And NAND is like a universal Lego brick that can build every other door rule.",
+        },
+        jargonBuster: [
+          {
+            term: "Transistor",
+            plainEnglish: "A microscopic electrical switch (smaller than a virus) that turns electricity ON or OFF using another wire.",
+          },
+          {
+            term: "Logic Gate",
+            plainEnglish: "A tiny circuit made of a few transistors that follows one strict true/false rule (like AND, OR, NOT, XOR).",
+          },
+          {
+            term: "Truth Table",
+            plainEnglish: "A simple cheat-sheet listing every possible combination of inputs and the output the gate produces.",
+          },
+          {
+            term: "NAND Universality",
+            plainEnglish: "The superpower of the NAND gate: wire enough of them together and you can build an entire smartphone CPU.",
+          },
+        ],
         challengePrompt:
-          "Enable 'Build XOR from 4 NAND Gates' and set inputs A=1 and B=1 to verify that 4 NANDs output 0.",
+          "Click 'Build XOR from 4 Universal Bricks (NAND)' and set BOTH Input A = 1 and Input B = 1 to prove the 4 bricks output 0.",
+        challengeHint:
+          "Click the button 'Build XOR from 4 Universal Bricks (NAND)' at the top right, then click Input A and Input B until both say '= 1'.",
         challengeDone: completedStepIds.has("computer-2"),
+        liveNarration: showNandXor
+          ? `Four identical NAND bricks wired together just evaluated A=${gateA}, B=${gateB} and produced ${nandXor.out} — matching the exact rule of an XOR gate!`
+          : `Gate ${gate}: ${GATE_PLAIN_RULE[gate]} Right now with A=${gateA}${gate === "NOT" ? "" : ` and B=${gateB}`}, the output light is ${gateOut === 1 ? "ON (1)" : "OFF (0)"}.`,
         mathContent: (
           <CodeMathPanel
-            title="Boolean Algebra Expression"
+            title="Step-by-Step Rule Output"
             content={
               showNandXor
-                ? `N1 = NAND(A, B)  = NAND(${gateA}, ${gateB}) = ${nandXor.n1}\nN2 = NAND(A, N1) = NAND(${gateA}, ${nandXor.n1}) = ${nandXor.n2}\nN3 = NAND(B, N1) = NAND(${gateB}, ${nandXor.n1}) = ${nandXor.n3}\nOUT = NAND(N2, N3) = ${nandXor.out}  (equals A XOR B)`
-                : `Gate: ${gate}\nInput A = ${gateA}${gate === "NOT" ? "" : `, Input B = ${gateB}`}\nOutput  = ${gateOut}`
+                ? `Brick 1: NAND(${gateA}, ${gateB}) = ${nandXor.n1}\nBrick 2: NAND(${gateA}, ${nandXor.n1}) = ${nandXor.n2}\nBrick 3: NAND(${gateB}, ${nandXor.n1}) = ${nandXor.n3}\nBrick 4: NAND(${nandXor.n2}, ${nandXor.n3}) = ${nandXor.out} (matches XOR!)`
+                : `Rule: ${gate}\nInput A = ${gateA}${gate === "NOT" ? "" : `, Input B = ${gateB}`}\nOutput  = ${gateOut}`
             }
           />
         ),
         codeContent: (
           <CodeMathPanel
-            title="Bitwise Operator Equivalent"
-            content={`const AND  = a & b;       // ${gateA & gateB}\nconst OR   = a | b;       // ${gateA | gateB}\nconst XOR  = a ^ b;       // ${gateA ^ gateB}\nconst NAND = ~(a & b)&1;  // ${~(gateA & gateB) & 1}`}
+            title="How Programmers Write These Rules"
+            content={`const AND  = a & b;        // ${gateA & gateB}\nconst OR   = a | b;        // ${gateA | gateB}\nconst XOR  = a ^ b;        // ${gateA ^ gateB}\nconst NAND = ~(a & b) & 1; // ${~(gateA & gateB) & 1}`}
           />
         ),
         insightContent: (
           <p className="text-[var(--ink-muted)]">
-            Because <span className="font-mono text-[var(--ink)]">NAND</span> requires only 4 MOSFET transistors in CMOS silicon (fewer than AND or OR), chip designers optimize heavily around NAND/NOR topologies.
+            Every video game, spreadsheet, and AI model ultimately boils down to billions of these tiny 0-and-1 logic gates flipping billions of times per second.
           </p>
         ),
       };
@@ -212,25 +277,48 @@ export function ComputerTutorial({
     if (activeStep === 2) {
       return {
         summary:
-          "How does silicon add numbers? A Full Adder combines two XOR gates, two AND gates, and an OR gate to add 1 bit from A, 1 bit from B, and a Carry-In bit. Chaining 4 Full Adders creates a 4-bit Ripple-Carry Adder.",
+          "Now we teach electricity to do math! By wiring just five logic gates together, we get a 'Full Adder' that adds two 1-bit switches plus a carry-over from the column to its right. Linking 4 of them side by side builds a real 4-bit calculator.",
+        everydayAnalogy: {
+          title: "Carrying the 1 in Elementary School Math",
+          text: "When you add 7 + 5 in everyday math, 12 is too big for one digit, so you write down 2 and carry 1 to the tens column. Binary works the exact same way — except 1 + 1 is already too big for a single 0/1 switch, so you write 0 and carry 1 left!",
+        },
+        jargonBuster: [
+          {
+            term: "Full Adder (FA)",
+            plainEnglish: "A tiny 5-gate circuit that adds one column of binary digits and passes any leftover 'carry 1' to the next column.",
+          },
+          {
+            term: "Ripple-Carry",
+            plainEnglish: "Chaining adders side by side so the carry-over 'ripples' from right to left like dominoes.",
+          },
+          {
+            term: "Overflow",
+            plainEnglish: "When the true answer is too large to fit in the available switches (for 4 switches, anything 16 or higher).",
+          },
+        ],
         challengePrompt:
-          "Set A and B so that A + B >= 16 (e.g. 9 + 7 or 15 + 1) to trigger a 4-bit Overflow Carry-Out.",
+          "Drag sliders A and B so their sum is 16 or more (for example 9 + 7) to trigger an Overflow warning.",
+        challengeHint:
+          "Drag 'First Number (A)' to 10 and 'Second Number (B)' to 8 so the total exceeds 15.",
         challengeDone: completedStepIds.has("computer-3"),
+        liveNarration: ripple.overflow
+          ? `Overflow! ${ripple.aVal} + ${ripple.bVal} equals ${ripple.exactTotal}, which is too big to fit in 4 switches (max 15). The 4 switches wrap around to ${ripple.sum4} and light up the red Overflow Carry bit (+16)!`
+          : `Adding ${ripple.aVal} + ${ripple.bVal} = ${ripple.sum4}. Each Bit Adder (FA0 to FA3) passed its leftover carry bit to the left, just like carrying the 1 on paper.`,
         mathContent: (
           <CodeMathPanel
-            title={`Full Adder Bit #${selectedBit} Equations`}
-            content={`A${selectedBit}=${inspectedStage.a}, B${selectedBit}=${inspectedStage.b}, Cin=${inspectedStage.cin}\nSum  = A XOR B XOR Cin = ${inspectedStage.sum}\nCout = (A AND B) OR (Cin AND (A XOR B)) = ${inspectedStage.cout}\n\n4-Bit Check: ${ripple.aVal} + ${ripple.bVal} = ${ripple.sum4} + (${ripple.carryOut} * 16) = ${ripple.exactTotal}`}
+            title={`Inside Bit ${selectedBit} Adder (FA${selectedBit})`}
+            content={`Inputs: A=${inspectedStage.a}, B=${inspectedStage.b}, Carry-In=${inspectedStage.cin}\nSum Bit   = ${inspectedStage.sum}  (1 if an odd number of inputs are 1)\nCarry-Out = ${inspectedStage.cout}  (1 if two or more inputs are 1)\n\nCheck: ${ripple.aVal} + ${ripple.bVal} = ${ripple.sum4} + (${ripple.carryOut} x 16) = ${ripple.exactTotal}`}
           />
         ),
         codeContent: (
           <CodeMathPanel
-            title="Full Adder Logic Function"
-            content={`function fullAdder(a, b, cin) {\n  const xor1 = a ^ b;\n  const sum  = xor1 ^ cin;\n  const cout = (a & b) | (cin & xor1);\n  return { sum, cout };\n}`}
+            title="Full Adder in 5 Lines of Code"
+            content={`function fullAdder(a, b, carryIn) {\n  const xor1 = a ^ b;\n  const sum  = xor1 ^ carryIn;\n  const carryOut = (a & b) | (carryIn & xor1);\n  return { sum, carryOut };\n}`}
           />
         ),
         insightContent: (
           <p className="text-[var(--ink-muted)]">
-            In a ripple-carry adder, bit 3 must wait for bit 2&apos;s carry, creating <span className="font-mono text-[var(--ink)]">O(n)</span> gate delay. Modern 64-bit CPUs use Carry-Lookahead Adders to compute carries in parallel in <span className="font-mono text-[var(--ink)]">O(log n)</span> time.
+            Famous software bugs (like the Year 2038 problem or classic arcade scoreboards resetting to 0) happen when a real-world number overflows its fixed number of binary switches!
           </p>
         ),
       };
@@ -239,25 +327,50 @@ export function ComputerTutorial({
     if (activeStep === 3) {
       return {
         summary:
-          "An Arithmetic Logic Unit (ALU) bundles adders, shifters, and bitwise gates behind an opcode multiplexer. Ultra-fast Registers (R0..R3) sit right beside the ALU, while status flags (Zero, Carry, Negative) let programs make decisions.",
+          "A real computer needs more than just an adder — it needs a multi-function calculator (the ALU), a few ultra-fast temporary hands to hold active numbers (Registers), status warning lights (Flags), and a larger storage shelf (RAM).",
+        everydayAnalogy: {
+          title: "A Chef's Hands, Cutting Board, and Pantry",
+          text: "Think of Registers (R0..R3) as a chef's hands holding ingredients right now, the ALU as the cutting board where work happens, and RAM as the pantry shelves across the kitchen — bigger, but slower to walk to.",
+        },
+        jargonBuster: [
+          {
+            term: "ALU (Arithmetic Logic Unit)",
+            plainEnglish: "The computer's multi-tool calculator that can add, subtract, compare, or shift bits in one beat.",
+          },
+          {
+            term: "Register (R0..R3)",
+            plainEnglish: "A tiny, super-fast storage slot sitting right next to the calculator for numbers being used right now.",
+          },
+          {
+            term: "Status Flags (Z, C, N)",
+            plainEnglish: "Three tiny dashboard lights telling the computer if the last answer was Zero (Z), overflowed/Carried (C), or Negative (N).",
+          },
+          {
+            term: "RAM (Main Memory)",
+            plainEnglish: "Numbered storage lockers (0x00 to 0x0F) that hold data and programs while the computer is turned on.",
+          },
+        ],
         challengePrompt:
-          "Choose an ALU operation and operands that trigger either the Zero (Z) flag (e.g. SUB R0, R1 when equal) or the Carry (C) flag (e.g. ADD with R3=250), then click Pulse Clock.",
+          "Run a calculation that turns on either the Zero (Z) light (subtract two equal registers like R0 - R1) OR the Carry (C) light (add with R3 = 250).",
+        challengeHint:
+          "Change Operation to 'SUB' (R0=12 minus R1=12 gives 0!), then click the amber 'Run 1 Step (Pulse Clock)' button.",
         challengeDone: completedStepIds.has("computer-4"),
+        liveNarration: `${aluLog}${aluFlags.Z ? " The Zero (Z) light just turned ON because the answer is 0!" : ""}${aluFlags.C ? " The Carry (C) light turned ON because the answer overflowed 255!" : ""}`,
         mathContent: (
           <CodeMathPanel
-            title="8-Bit Modular ALU Arithmetic"
-            content={`Operation : ${aluOp} R${aluSrcA} (${aluRegs[aluSrcA]}), R${aluSrcB} (${aluRegs[aluSrcB]})\nLast Result: ${aluLog}\nFlags     : Z=${aluFlags.Z ? 1 : 0}  C=${aluFlags.C ? 1 : 0}  N=${aluFlags.N ? 1 : 0}`}
+            title="Calculator Beat Summary"
+            content={`Selected Work : ${aluOp} Hand R${aluSrcA} (${aluRegs[aluSrcA]}) and Hand R${aluSrcB} (${aluRegs[aluSrcB]})\nLast Result   : ${aluLog}\nDashboard     : Zero=${aluFlags.Z ? "ON" : "off"}  Carry=${aluFlags.C ? "ON" : "off"}  Negative=${aluFlags.N ? "ON" : "off"}`}
           />
         ),
         codeContent: (
           <CodeMathPanel
-            title="Register File Snapshot"
-            content={`R0 = ${aluRegs[0].toString().padStart(3, " ")} (0x${aluRegs[0].toString(16).toUpperCase().padStart(2, "0")})\nR1 = ${aluRegs[1].toString().padStart(3, " ")} (0x${aluRegs[1].toString(16).toUpperCase().padStart(2, "0")})\nR2 = ${aluRegs[2].toString().padStart(3, " ")} (0x${aluRegs[2].toString(16).toUpperCase().padStart(2, "0")})\nR3 = ${aluRegs[3].toString().padStart(3, " ")} (0x${aluRegs[3].toString(16).toUpperCase().padStart(2, "0")})`}
+            title="Current Hands (Registers)"
+            content={`R0 = ${aluRegs[0].toString().padStart(3, " ")} (hex 0x${aluRegs[0].toString(16).toUpperCase().padStart(2, "0")})\nR1 = ${aluRegs[1].toString().padStart(3, " ")} (hex 0x${aluRegs[1].toString(16).toUpperCase().padStart(2, "0")})\nR2 = ${aluRegs[2].toString().padStart(3, " ")} (hex 0x${aluRegs[2].toString(16).toUpperCase().padStart(2, "0")})\nR3 = ${aluRegs[3].toString().padStart(3, " ")} (hex 0x${aluRegs[3].toString(16).toUpperCase().padStart(2, "0")})`}
           />
         ),
         insightContent: (
           <p className="text-[var(--ink-muted)]">
-            Accessing a CPU register takes ~0.3 nanoseconds (1 clock cycle), whereas fetching from main RAM takes ~60 nanoseconds — roughly 200x slower. That gap is why CPU caches (L1/L2/L3) exist.
+            Those tiny Zero and Carry lights are how software makes <span className="font-mono text-[var(--ink)]">if / else</span> decisions: to check if two numbers are equal, the CPU subtracts them and checks if the Zero light turned ON!
           </p>
         ),
       };
@@ -265,25 +378,53 @@ export function ComputerTutorial({
 
     return {
       summary:
-        "A computer becomes programmable when instructions live in memory alongside data (the Von Neumann architecture). On every clock beat, the CPU repeats four micro-phases: FETCH from PC, DECODE opcode, EXECUTE in the ALU, and WRITEBACK to registers or RAM.",
+        "Here is the grand finale: putting everything together into a working CPU! A program is just a numbered list of tiny instructions sitting in memory. On every heartbeat, the CPU repeats four tiny steps: FETCH a line, DECODE what it means, EXECUTE the math, and WRITEBACK the result.",
+      everydayAnalogy: {
+        title: "Following a Numbered Cooking Recipe",
+        text: "Your finger points to the current line of the recipe (that is the PC bookmark). You read the line (FETCH), understand the action (DECODE), chop or mix (EXECUTE), put the bowl down (WRITEBACK), and move your finger to the next line.",
+      },
+      jargonBuster: [
+        {
+          term: "PC (Program Counter)",
+          plainEnglish: "The CPU's bookmark keeping track of which numbered line of the program to run next.",
+        },
+        {
+          term: "IR (Instruction Register)",
+          plainEnglish: "The clipboard holding the single command the CPU is currently working on.",
+        },
+        {
+          term: "Clock Speed (Hz)",
+          plainEnglish: "How many heartbeats per second the CPU ticks. Here we run at 1 to 8 Hz so you can watch; real laptops run at 4,000,000,000 Hz!",
+        },
+        {
+          term: "HALT",
+          plainEnglish: "The final line of a program telling the CPU: 'Job finished, you can stop ticking now.'",
+        },
+      ],
       challengePrompt:
-        "Run or step any preset program (such as Sum 1 to 5 or Fibonacci) all the way to HALT and inspect the final computed output in RAM.",
+        "Click 'Run' (or step through manually) to watch the CPU execute the entire 'Sum 1 to 5' recipe until it hits HALT and saves 15 into RAM.",
+      challengeHint:
+        "Click the amber 'Run' button at the top right and watch the highlighted line loop until the green HALTED badge lights up.",
       challengeDone: completedStepIds.has("computer-5"),
+      liveNarration:
+        cpuState.phase === "HALTED"
+          ? `Program complete! The CPU finished in ${cpuState.cycleCount} instructions and saved the final answer into Data RAM (highlighted in amber below). Try switching to Fibonacci or Multiply 6 x 4!`
+          : cpuState.lastExplanation,
       mathContent: (
         <CodeMathPanel
-          title="CPU Control State"
-          content={`Phase      : ${cpuState.phase}\nPC         : ${cpuState.pc}  (Cycles Completed: ${cpuState.cycleCount})\nIR         : ${cpuState.ir ? `${cpuState.ir.hex} (${cpuState.ir.asm})` : "Empty"}\nRegisters  : R0=${cpuState.registers[0]}, R1=${cpuState.registers[1]}, R2=${cpuState.registers[2]}, R3=${cpuState.registers[3]}`}
+          title="Live CPU Heartbeat State"
+          content={`Current Stage : ${cpuState.phase}\nLine Bookmark : PC = ${cpuState.pc}  (Instructions Done: ${cpuState.cycleCount})\nActive Line   : ${cpuState.ir ? cpuState.ir.asm : "Waiting to fetch line 0"}\nHands (Regs)  : R0=${cpuState.registers[0]}, R1=${cpuState.registers[1]}, R2=${cpuState.registers[2]}, R3=${cpuState.registers[3]}`}
         />
       ),
       codeContent: (
         <CodeMathPanel
-          title="Current Micro-Step Trace"
+          title="What This Micro-Step Just Did"
           content={cpuState.lastExplanation}
         />
       ),
       insightContent: (
         <p className="text-[var(--ink-muted)]">
-          Even a modern 5 GHz processor executing billions of instructions per second runs this exact Fetch-Decode-Execute loop — just pipelined across multiple stages and cores in parallel.
+          Every app you have ever used — Spotify, Chrome, Excel — is translated into tiny instructions just like <span className="font-mono text-[var(--ink)]">ADD</span>, <span className="font-mono text-[var(--ink)]">SUB</span>, <span className="font-mono text-[var(--ink)]">STORE</span>, and <span className="font-mono text-[var(--ink)]">JNZ</span> (loop back if not zero).
         </p>
       ),
     };
@@ -318,21 +459,22 @@ export function ComputerTutorial({
       guide={guide}
       sandboxMode={sandboxMode}
       onToggleSandbox={onToggleSandbox}
+      learningLevel={learningLevel}
     >
       {/* STEP 1: BINARY SWITCHBOARD */}
       {activeStep === 0 && (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-4">
             <span className="font-mono text-xs uppercase tracking-wider text-[var(--ink-muted)]">
-              Click any bit switch to toggle voltage (0V / 5V)
+              Click any switch to flip it OFF (0) or ON (1)
             </span>
             <div className="flex flex-wrap gap-1.5">
               {[
-                { label: "0", val: 0 },
+                { label: "Zero (0)", val: 0 },
                 { label: "42", val: 42 },
-                { label: "65 ('A')", val: 65 },
-                { label: "128 (-128)", val: 128 },
-                { label: "255 (-1)", val: 255 },
+                { label: "Letter 'A' (65)", val: 65 },
+                { label: "-128 (Sign ON)", val: 128 },
+                { label: "All ON (-1)", val: 255 },
               ].map((p) => (
                 <button
                   key={p.label}
@@ -394,7 +536,7 @@ export function ComputerTutorial({
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3.5">
               <div className="font-mono text-[10px] uppercase text-[var(--ink-muted)]">
-                Unsigned (0..255)
+                Normal Number (Unsigned)
               </div>
               <div className="mt-1 font-mono text-2xl font-bold text-[var(--ink)]">
                 {byteInfo.unsigned}
@@ -402,7 +544,7 @@ export function ComputerTutorial({
             </div>
             <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3.5">
               <div className="font-mono text-[10px] uppercase text-[var(--ink-muted)]">
-                Signed (2&apos;s Comp)
+                With Negatives (2&apos;s Comp)
               </div>
               <div
                 className={`mt-1 font-mono text-2xl font-bold ${
@@ -416,7 +558,7 @@ export function ComputerTutorial({
             </div>
             <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3.5">
               <div className="font-mono text-[10px] uppercase text-[var(--ink-muted)]">
-                Hexadecimal
+                Shorthand Code (Hex)
               </div>
               <div className="mt-1 font-mono text-2xl font-bold text-[var(--ink)]">
                 {byteInfo.hex}
@@ -424,7 +566,7 @@ export function ComputerTutorial({
             </div>
             <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3.5">
               <div className="font-mono text-[10px] uppercase text-[var(--ink-muted)]">
-                ASCII Character
+                Keyboard Letter (ASCII)
               </div>
               <div className="mt-1 font-mono text-lg font-bold text-[var(--ink)]">
                 {byteInfo.ascii}
@@ -471,7 +613,7 @@ export function ComputerTutorial({
               }`}
             >
               <Zap className="h-3.5 w-3.5" />
-              {showNandXor ? "Viewing 4-NAND XOR Circuit" : "Build XOR from 4 NAND Gates"}
+              {showNandXor ? "Viewing 4-NAND XOR Circuit" : "Build XOR from 4 Universal Bricks (NAND)"}
             </button>
           </div>
 
@@ -488,7 +630,7 @@ export function ComputerTutorial({
                       : "border-[var(--border)] bg-[var(--inset)] text-[var(--ink)]"
                   }`}
                 >
-                  Input A = {gateA}
+                  Switch A = {gateA} ({gateA === 1 ? "ON" : "OFF"})
                 </button>
                 {gate !== "NOT" || showNandXor ? (
                   <button
@@ -500,17 +642,16 @@ export function ComputerTutorial({
                         : "border-[var(--border)] bg-[var(--inset)] text-[var(--ink)]"
                     }`}
                   >
-                    Input B = {gateB}
+                    Switch B = {gateB} ({gateB === 1 ? "ON" : "OFF"})
                   </button>
                 ) : null}
                 <span className="ml-auto rounded-full bg-[var(--inset)] px-3 py-1 font-mono text-xs font-bold text-[var(--ink)]">
-                  OUT = {showNandXor ? nandXor.out : gateOut}
+                  Output = {showNandXor ? nandXor.out : gateOut}
                 </span>
               </div>
 
               {!showNandXor ? (
                 <svg viewBox="0 0 520 180" className="w-full h-auto" role="img" aria-label="Logic gate circuit diagram">
-                  {/* Input A wire */}
                   <line
                     x1="40"
                     y1={gate === "NOT" ? 90 : 60}
@@ -519,11 +660,10 @@ export function ComputerTutorial({
                     stroke={gateA ? "var(--accent)" : "var(--border-strong)"}
                     strokeWidth={gateA ? 4 : 2.5}
                   />
-                  <text x="20" y={gate === "NOT" ? 94 : 64} fontSize="13" fontFamily="var(--font-mono)" fontWeight="700" fill="var(--ink)">
+                  <text x="16" y={gate === "NOT" ? 94 : 64} fontSize="13" fontFamily="var(--font-mono)" fontWeight="700" fill="var(--ink)">
                     A={gateA}
                   </text>
 
-                  {/* Input B wire */}
                   {gate !== "NOT" && (
                     <>
                       <line
@@ -534,13 +674,12 @@ export function ComputerTutorial({
                         stroke={gateB ? "var(--accent)" : "var(--border-strong)"}
                         strokeWidth={gateB ? 4 : 2.5}
                       />
-                      <text x="20" y="124" fontSize="13" fontFamily="var(--font-mono)" fontWeight="700" fill="var(--ink)">
+                      <text x="16" y="124" fontSize="13" fontFamily="var(--font-mono)" fontWeight="700" fill="var(--ink)">
                         B={gateB}
                       </text>
                     </>
                   )}
 
-                  {/* Gate Box */}
                   <rect
                     x="195"
                     y="40"
@@ -563,7 +702,6 @@ export function ComputerTutorial({
                     {gate}
                   </text>
 
-                  {/* Output wire */}
                   <line
                     x1="325"
                     y1="90"
@@ -594,21 +732,17 @@ export function ComputerTutorial({
                 </svg>
               ) : (
                 <svg viewBox="0 0 580 220" className="w-full h-auto" role="img" aria-label="XOR built from 4 NAND gates">
-                  {/* Inputs to N1, N2, N3 */}
                   <line x1="40" y1="60" x2="120" y2="100" stroke={gateA ? "var(--accent)" : "var(--border-strong)"} strokeWidth={gateA ? 3 : 2} />
                   <line x1="40" y1="60" x2="260" y2="48" stroke={gateA ? "var(--accent)" : "var(--border-strong)"} strokeWidth={gateA ? 3 : 2} />
                   <line x1="40" y1="160" x2="120" y2="120" stroke={gateB ? "var(--accent)" : "var(--border-strong)"} strokeWidth={gateB ? 3 : 2} />
                   <line x1="40" y1="160" x2="260" y2="172" stroke={gateB ? "var(--accent)" : "var(--border-strong)"} strokeWidth={gateB ? 3 : 2} />
 
-                  {/* N1 -> N2 & N3 */}
                   <line x1="205" y1="110" x2="260" y2="68" stroke={nandXor.n1 ? "var(--accent)" : "var(--border-strong)"} strokeWidth={nandXor.n1 ? 3 : 2} />
                   <line x1="205" y1="110" x2="260" y2="152" stroke={nandXor.n1 ? "var(--accent)" : "var(--border-strong)"} strokeWidth={nandXor.n1 ? 3 : 2} />
 
-                  {/* N2, N3 -> N4 */}
                   <line x1="345" y1="58" x2="405" y2="98" stroke={nandXor.n2 ? "var(--accent)" : "var(--border-strong)"} strokeWidth={nandXor.n2 ? 3 : 2} />
                   <line x1="345" y1="162" x2="405" y2="122" stroke={nandXor.n3 ? "var(--accent)" : "var(--border-strong)"} strokeWidth={nandXor.n3 ? 3 : 2} />
 
-                  {/* N4 -> OUT */}
                   <line x1="490" y1="110" x2="535" y2="110" stroke={nandXor.out ? "var(--accent)" : "var(--border-strong)"} strokeWidth={nandXor.out ? 4 : 2} />
 
                   <text x="12" y="64" fontSize="12" fontFamily="var(--font-mono)" fontWeight="700" fill="var(--ink)">A={gateA}</text>
@@ -621,6 +755,14 @@ export function ComputerTutorial({
                     { id: "N4", x: 405, y: 85, val: nandXor.out },
                   ].map((node) => (
                     <g key={node.id}>
+                      <rect
+                        x={node.x}
+                        y={node.y}
+                        width="85"
+                        height="50"
+                        rx="8"
+                        fill="var(--surface)"
+                      />
                       <rect
                         x={node.x}
                         y={node.y}
@@ -651,14 +793,14 @@ export function ComputerTutorial({
             {/* Live Truth Table */}
             <div className="xl:col-span-4 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
               <div className="mb-2 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                {gate} Truth Table
+                {gate} Rule Cheat-Sheet
               </div>
               <table className="w-full font-mono text-xs">
                 <thead>
                   <tr className="border-b border-[var(--border)] text-[var(--ink-muted)]">
                     <th className="py-1.5 text-left">A</th>
                     {gate !== "NOT" && <th className="py-1.5 text-left">B</th>}
-                    <th className="py-1.5 text-right">OUT</th>
+                    <th className="py-1.5 text-right">Result</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -691,9 +833,9 @@ export function ComputerTutorial({
           <div className="grid grid-cols-1 gap-4 border-b border-[var(--border)] pb-4 sm:grid-cols-2">
             <div>
               <div className="flex justify-between font-mono text-xs">
-                <span className="text-[var(--ink-muted)]">Operand A (4-bit)</span>
+                <span className="text-[var(--ink-muted)]">First Number (A)</span>
                 <strong className="text-[var(--ink)]">
-                  {adderA} ({adderA.toString(2).padStart(4, "0")})
+                  {adderA} (switches: {adderA.toString(2).padStart(4, "0")})
                 </strong>
               </div>
               <input
@@ -707,9 +849,9 @@ export function ComputerTutorial({
             </div>
             <div>
               <div className="flex justify-between font-mono text-xs">
-                <span className="text-[var(--ink-muted)]">Operand B (4-bit)</span>
+                <span className="text-[var(--ink-muted)]">Second Number (B)</span>
                 <strong className="text-[var(--ink)]">
-                  {adderB} ({adderB.toString(2).padStart(4, "0")})
+                  {adderB} (switches: {adderB.toString(2).padStart(4, "0")})
                 </strong>
               </div>
               <input
@@ -723,11 +865,10 @@ export function ComputerTutorial({
             </div>
           </div>
 
-          {/* Cascade of 4 Full Adders (MSB left -> LSB right) */}
           <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <span className="font-mono text-xs uppercase tracking-wider text-[var(--ink-muted)]">
-                Click any Full Adder (FA3..FA0) to inspect internal gates
+                Click any Bit Adder below to peek inside it
               </span>
               <span
                 className={`rounded-full px-3 py-0.5 font-mono text-xs font-semibold ${
@@ -737,7 +878,7 @@ export function ComputerTutorial({
                 }`}
               >
                 {ripple.aVal} + {ripple.bVal} = {ripple.sum4}
-                {ripple.overflow ? " (OVERFLOW Cout=1 -> 16+)" : " (No Overflow)"}
+                {ripple.overflow ? " (OVERFLOW! Exceeded 4-bit limit of 15)" : " (Fits in 4 switches)"}
               </span>
             </div>
 
@@ -757,12 +898,12 @@ export function ComputerTutorial({
                     }`}
                   >
                     <div className="flex items-center justify-between border-b border-[var(--border)] pb-1.5">
-                      <span className="font-bold text-[var(--ink)]">FA{bit}</span>
-                      <span className="text-[10px] text-[var(--ink-muted)]">2^{bit}</span>
+                      <span className="font-bold text-[var(--ink)]">Bit {bit} (FA{bit})</span>
+                      <span className="text-[10px] text-[var(--ink-muted)]">worth {1 << bit}</span>
                     </div>
                     <div className="mt-2 space-y-1 text-[11px]">
                       <div className="flex justify-between">
-                        <span className="text-[var(--ink-muted)]">A{bit}, B{bit}:</span>
+                        <span className="text-[var(--ink-muted)]">Inputs A, B:</span>
                         <span className="text-[var(--ink)]">{st.a}, {st.b}</span>
                       </div>
                       <div className="flex justify-between">
@@ -772,14 +913,14 @@ export function ComputerTutorial({
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-[var(--ink-muted)]">Carry Out:</span>
+                        <span className="text-[var(--ink-muted)]">Carry Left:</span>
                         <span className={st.cout ? "font-bold text-[var(--accent-danger)]" : "text-[var(--ink-muted)]"}>
                           {st.cout}
                         </span>
                       </div>
                     </div>
                     <div className="mt-2.5 rounded bg-[var(--surface)] py-1 text-center font-bold text-[var(--ink)]">
-                      SUM{bit} = {st.sum}
+                      Answer Bit = {st.sum}
                     </div>
                   </button>
                 );
@@ -788,13 +929,13 @@ export function ComputerTutorial({
 
             <div className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--inset)] p-3 font-mono text-xs">
               <div className="font-semibold text-[var(--ink)]">
-                Internal Gate State of FA{selectedBit}:
+                Inside Bit {selectedBit} Adder (FA{selectedBit}):
               </div>
               <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-4 text-[11px]">
                 <div>XOR1 (A^B) = <strong>{inspectedStage.xor1}</strong></div>
                 <div>AND1 (A&amp;B) = <strong>{inspectedStage.and1}</strong></div>
-                <div>AND2 (Cin&amp;XOR1) = <strong>{inspectedStage.and2}</strong></div>
-                <div>OR (Cout) = <strong className="text-[var(--accent)]">{inspectedStage.cout}</strong></div>
+                <div>AND2 (Carry&amp;XOR1) = <strong>{inspectedStage.and2}</strong></div>
+                <div>OR (Carry Left) = <strong className="text-[var(--accent)]">{inspectedStage.cout}</strong></div>
               </div>
             </div>
           </div>
@@ -807,7 +948,7 @@ export function ComputerTutorial({
           <div className="grid grid-cols-2 gap-3 border-b border-[var(--border)] pb-4 sm:grid-cols-5 sm:items-end">
             <div>
               <label className="mb-1 block font-mono text-[10px] uppercase text-[var(--ink-muted)]">
-                Operation
+                Action (ALU Op)
               </label>
               <select
                 value={aluOp}
@@ -821,7 +962,7 @@ export function ComputerTutorial({
             </div>
             <div>
               <label className="mb-1 block font-mono text-[10px] uppercase text-[var(--ink-muted)]">
-                Source A
+                First Hand
               </label>
               <select
                 value={aluSrcA}
@@ -835,7 +976,7 @@ export function ComputerTutorial({
             </div>
             <div>
               <label className="mb-1 block font-mono text-[10px] uppercase text-[var(--ink-muted)]">
-                Source B
+                Second Hand
               </label>
               <select
                 value={aluSrcB}
@@ -850,7 +991,7 @@ export function ComputerTutorial({
             </div>
             <div>
               <label className="mb-1 block font-mono text-[10px] uppercase text-[var(--ink-muted)]">
-                Dest Reg
+                Save Result In
               </label>
               <select
                 value={aluDest}
@@ -868,7 +1009,7 @@ export function ComputerTutorial({
               className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 rounded-md bg-[var(--accent)] px-3 py-1.5 font-mono text-xs font-semibold text-white hover:opacity-90"
             >
               <Zap className="h-3.5 w-3.5" />
-              Pulse Clock
+              Run 1 Step (Pulse)
             </button>
           </div>
 
@@ -876,7 +1017,7 @@ export function ComputerTutorial({
             {/* Register File & Flags */}
             <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 space-y-4">
               <div className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                CPU Register File (8-Bit)
+                Fast Working Hands (Registers R0..R3)
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 {aluRegs.map((val, idx) => (
@@ -889,7 +1030,7 @@ export function ComputerTutorial({
                     }`}
                   >
                     <div className="flex items-center justify-between text-[11px] text-[var(--ink-muted)]">
-                      <span>R{idx}</span>
+                      <span>Hand R{idx}</span>
                       <span>0x{val.toString(16).toUpperCase().padStart(2, "0")}</span>
                     </div>
                     <input
@@ -914,7 +1055,7 @@ export function ComputerTutorial({
 
               <div className="border-t border-[var(--border)] pt-3">
                 <div className="mb-2 font-mono text-[11px] uppercase text-[var(--ink-muted)]">
-                  ALU Status Flags
+                  Dashboard Warning Lights (Flags)
                 </div>
                 <div className="grid grid-cols-3 gap-2 font-mono text-xs">
                   {(
@@ -932,7 +1073,7 @@ export function ComputerTutorial({
                           : "border-[var(--border)] bg-[var(--inset)] text-[var(--ink-muted)]"
                       }`}
                     >
-                      {f.label}: {f.on ? "1" : "0"}
+                      {f.label}: {f.on ? "ON" : "off"}
                     </div>
                   ))}
                 </div>
@@ -943,10 +1084,10 @@ export function ComputerTutorial({
             <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                  16-Byte Main Memory (RAM)
+                  Pantry Lockers (16-Byte RAM)
                 </span>
                 <span className="font-mono text-[10px] text-[var(--ink-muted)]">
-                  Click cell to store R{aluDest}
+                  Click any locker to save R{aluDest}
                 </span>
               </div>
               <div className="grid grid-cols-4 gap-2 font-mono text-xs">
@@ -1019,7 +1160,7 @@ export function ComputerTutorial({
                 className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink)] hover:bg-[var(--inset)] disabled:opacity-40"
               >
                 <StepForward className="h-3.5 w-3.5" />
-                Sub-Cycle
+                Micro-Step
               </button>
               <button
                 type="button"
@@ -1031,7 +1172,7 @@ export function ComputerTutorial({
                 className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink)] hover:bg-[var(--inset)] disabled:opacity-40"
               >
                 <SkipForward className="h-3.5 w-3.5" />
-                Instruction
+                1 Full Line
               </button>
               <button
                 type="button"
@@ -1067,7 +1208,7 @@ export function ComputerTutorial({
               ))}
             </div>
             <div className="flex items-center gap-2 font-mono text-[11px] text-[var(--ink-muted)]">
-              <span>Clock: {cpuHz} Hz</span>
+              <span>Speed: {cpuHz} beats/sec</span>
               <input
                 type="range"
                 min={1}
@@ -1082,11 +1223,10 @@ export function ComputerTutorial({
 
           {/* Datapath + Program Listing */}
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-            {/* Program Memory Listing */}
             <div className="xl:col-span-6 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
               <div className="mb-2 flex items-center justify-between font-mono text-[11px] uppercase text-[var(--ink-muted)]">
-                <span>Program Memory ({CPU_PRESETS[cpuPreset].name})</span>
-                <span>PC = {cpuState.pc}</span>
+                <span>Recipe Lines ({CPU_PRESETS[cpuPreset].name})</span>
+                <span>Bookmark (PC) = {cpuState.pc}</span>
               </div>
               <div className="max-h-[290px] overflow-y-auto space-y-1 font-mono text-xs">
                 {cpuState.program.map((inst, idx) => {
@@ -1094,28 +1234,27 @@ export function ComputerTutorial({
                   return (
                     <div
                       key={idx}
-                      className={`flex items-center justify-between rounded px-2 py-1 ${
+                      className={`flex items-center justify-between gap-2 rounded px-2 py-1 ${
                         isCurrent
                           ? "bg-[var(--accent-soft)] font-semibold text-[var(--ink)] ring-1 ring-[var(--accent)]"
                           : "text-[var(--ink-muted)]"
                       }`}
                     >
-                      <div className="flex items-center gap-2">
-                        <span className="w-5 text-[10px] opacity-70">{idx.toString().padStart(2, "0")}</span>
-                        <span className="text-[10px] text-[var(--accent)]">{inst.hex}</span>
-                        <span className="text-[var(--ink)]">{inst.asm}</span>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-5 shrink-0 text-[10px] opacity-70">{idx.toString().padStart(2, "0")}</span>
+                        <span className="shrink-0 text-[var(--ink)]">{inst.asm}</span>
                       </div>
+                      <span className="truncate text-[10px] text-[var(--ink-muted)]">{inst.comment}</span>
                     </div>
                   );
                 })}
               </div>
             </div>
 
-            {/* Registers + RAM Output */}
             <div className="xl:col-span-6 space-y-3">
               <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
                 <div className="mb-2 font-mono text-[11px] uppercase text-[var(--ink-muted)]">
-                  Registers &amp; Instruction Register
+                  Working Hands (Registers R0..R3)
                 </div>
                 <div className="grid grid-cols-4 gap-2 font-mono text-xs">
                   {cpuState.registers.map((val, idx) => (
@@ -1128,14 +1267,11 @@ export function ComputerTutorial({
                     </div>
                   ))}
                 </div>
-                <div className="mt-2 rounded bg-[var(--inset)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--ink)]">
-                  {cpuState.lastExplanation}
-                </div>
               </div>
 
               <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
                 <div className="mb-2 font-mono text-[11px] uppercase text-[var(--ink-muted)]">
-                  Data RAM (0x00 .. 0x0F)
+                  Data Memory Lockers (RAM 0x00 .. 0x0F)
                 </div>
                 <div className="grid grid-cols-4 gap-1.5 font-mono text-[11px]">
                   {cpuState.memory.map((val, addr) => (

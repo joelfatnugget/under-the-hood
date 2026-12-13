@@ -27,7 +27,7 @@ import {
   type PaymentExceptionType,
   type PricingModel,
 } from "@/lib/engines/payments";
-import { TUTORIAL_BY_ID } from "@/lib/tutorials";
+import { TUTORIAL_BY_ID, type LearningLevel } from "@/lib/tutorials";
 import { TutorialShell, type StepGuideContent } from "@/components/TutorialShell";
 import { CodeMathPanel } from "@/components/CodeMathPanel";
 
@@ -38,6 +38,7 @@ interface PaymentsTutorialProps {
   onCompleteStep: (stepId: string) => void;
   sandboxMode: boolean;
   onToggleSandbox: (sandbox: boolean) => void;
+  learningLevel: LearningLevel;
 }
 
 const ACTOR_ORDER: PaymentActorId[] = [
@@ -48,6 +49,14 @@ const ACTOR_ORDER: PaymentActorId[] = [
   "issuer",
 ];
 
+const ACTOR_FRIENDLY_NAME: Record<PaymentActorId, { top: string; sub: string }> = {
+  cardholder: { top: "You", sub: "Cardholder" },
+  merchant: { top: "The Shop", sub: "Merchant" },
+  acquirer: { top: "Shop's Bank", sub: "Acquirer" },
+  network: { top: "Card Network", sub: "Visa / MC" },
+  issuer: { top: "Your Bank", sub: "Issuer" },
+};
+
 export function PaymentsTutorial({
   activeStep,
   onSelectStep,
@@ -55,6 +64,7 @@ export function PaymentsTutorial({
   onCompleteStep,
   sandboxMode,
   onToggleSandbox,
+  learningLevel,
 }: PaymentsTutorialProps) {
   const tutorial = TUTORIAL_BY_ID.payments;
 
@@ -172,25 +182,46 @@ export function PaymentsTutorial({
       const actor = PAYMENT_ACTORS[selectedActor];
       return {
         summary:
-          "Open-loop card rails (Visa, Mastercard) separate the customer's bank (Issuer) from the merchant's bank (Acquirer). The Card Network sits in the middle as a global switch and clearinghouse, enabling millions of banks to interoperate without bilateral contracts.",
+          "When you buy coffee with a Visa or Mastercard, your card does not talk directly to the coffee shop's bank. Four main parties work together across a central Card Network so any card from any bank works at any shop on Earth.",
+        everydayAnalogy: {
+          title: "A Central Postal Hub Connecting Every Bank",
+          text: "Without Visa or Mastercard, your bank would have to sign a separate private contract with every single coffee shop and airline in the world. Instead, every bank connects once to the Card Network hub.",
+        },
+        jargonBuster: [
+          {
+            term: "Issuer (Your Bank)",
+            plainEnglish: "The bank that printed your card, checks your balance, and sends you a monthly bill.",
+          },
+          {
+            term: "Acquirer (The Shop's Bank)",
+            plainEnglish: "The payment company (like Stripe, Square, or Chase) that gives the shop a card reader and deposits their sales.",
+          },
+          {
+            term: "Card Network (Visa / Mastercard)",
+            plainEnglish: "The neutral highway and rulebook connecting the shop's bank to your bank in milliseconds.",
+          },
+        ],
         challengePrompt:
-          "Click at least 3 different actors in the 4-Party diagram to inspect their balance sheet obligations, risk exposure, and revenue model.",
+          "Click at least 3 different boxes in the diagram to see what each institution does, what risks they take, and how they make money.",
+        challengeHint:
+          "Click 'You (Cardholder)', 'The Shop (Merchant)', and 'Shop's Bank (Acquirer)' in the diagram on the right.",
         challengeDone: completedStepIds.has("payments-1"),
+        liveNarration: `Inspecting ${ACTOR_FRIENDLY_NAME[selectedActor].top} (${actor.name}): ${actor.shortRole}. You have inspected ${inspectedActors.size} of 5 roles so far.`,
         mathContent: (
           <CodeMathPanel
-            title="Network Scalability (Hub vs Mesh)"
-            content={`Bilateral connections for N=10,000 banks:\n  N*(N - 1)/2 = 49,995,000 bilateral links\n\n4-Party Hub (Card Network):\n  N links     = 10,000 links (99.98% fewer)`}
+            title="Why a Central Network Exists"
+            content={`If 10,000 banks connected directly to each other:\n  10,000 * 9,999 / 2 = 49,995,000 separate deals\n\nWith a Card Network hub in the middle:\n  Only 10,000 connections (99.98% simpler)`}
           />
         ),
         codeContent: (
           <CodeMathPanel
-            title={`Actor Profile: ${actor.name}`}
-            content={`Role     : ${actor.shortRole}\nRevenue  : ${actor.revenueSource}\nRisk     : ${actor.riskExposure}\nExamples : ${actor.examples}`}
+            title={`Role Summary: ${actor.name}`}
+            content={`Job      : ${actor.shortRole}\nIncome   : ${actor.revenueSource}\nRisk     : ${actor.riskExposure}\nExamples : ${actor.examples}`}
           />
         ),
         insightContent: (
           <p className="text-[var(--ink-muted)]">
-            Why is it called the 4-Party Model when there are 5 boxes? The 4 contracting parties are Cardholder, Merchant, Acquirer, and Issuer — the Card Network is the neutral rail governing the rules between them.
+            People often wonder why Visa and Mastercard do not lend you money directly. That is the Issuer&apos;s job — the Card Network simply runs the lightning-fast messaging rails and sets the rules.
           </p>
         ),
       };
@@ -199,20 +230,43 @@ export function PaymentsTutorial({
     if (activeStep === 1) {
       return {
         summary:
-          "When you tap your card, an ISO 8583 authorization message (MTI 0100) races across 4 institutions in ~1.2 seconds. The Issuer runs real-time cryptographic, fraud, and balance checks and responds with MTI 0110 — placing a hold, not yet moving cash.",
+          "In the 1 second after you tap your card, a tiny digital message races through 4 companies asking your bank one question: 'Is this card real, safe, and funded?' Surprisingly, zero actual cash moves yet — your bank only puts a temporary hold on your balance.",
+        everydayAnalogy: {
+          title: "A Hotel Security Deposit Hold",
+          text: "When you check into a hotel, they swipe your card to reserve $200. You see 'Pending' in your banking app, but no real cash leaves your bank until you check out days later. Every card tap works the exact same way!",
+        },
+        jargonBuster: [
+          {
+            term: "Authorization",
+            plainEnglish: "The 1-second yes/no permission check performed by your bank at the moment you tap.",
+          },
+          {
+            term: "Authorization Hold",
+            plainEnglish: "Setting aside money on your card so you cannot spend the same $45 twice before the shop collects it.",
+          },
+          {
+            term: "ISO 8583 & Response Code (DE39)",
+            plainEnglish: "The universal banking shorthand used by card machines. Code '00' means Approved; '51' means Not Enough Money.",
+          },
+        ],
         challengePrompt:
-          "Trigger a realistic decline (e.g. set Fraud Score >= 80 or Amount > Balance) to see DE39 decline codes, then restore valid inputs to receive DE39=00 Approved.",
+          "Test BOTH sides of the bank's decision: trigger a decline (for example, raise Fraud Risk past 80 or lower Card Balance below the Sale Amount), then fix it to get an Approval.",
+        challengeHint:
+          "Drag 'Suspicious Activity Score' to 84 to trigger a decline, then drag it back down to 20 to see it turn green (Approved).",
         challengeDone: completedStepIds.has("payments-2"),
+        liveNarration: authResult.approved
+          ? `Approved in ${authResult.totalLatencyMs} ms! Your bank checked all 4 safety rules and placed a temporary ${formatCents(authResult.authHoldCents)} hold. Remember: $0.00 of real cash has moved to the shop yet.`
+          : `Declined by your bank (${authResult.responseMessage}, code ${authResult.responseCode}). Look at the red FAIL box on the right to see exactly which safety rule stopped the purchase.`,
         mathContent: (
           <CodeMathPanel
-            title="Authorization Latency & Hold State"
-            content={`Round-Trip Latency : ${authResult.totalLatencyMs} ms (8 hops)\nISO Response DE39  : ${authResult.responseCode} (${authResult.responseMessage})\nAuth Hold Placed   : ${formatCents(authResult.authHoldCents)}\nCash Wired Today   : $0.00 (moves at T+1/T+2)`}
+            title="1-Second Approval Summary"
+            content={`Total Round-Trip : ${authResult.totalLatencyMs} ms across 8 hops\nBank Decision    : ${authResult.approved ? "APPROVED" : "DECLINED"} (Code ${authResult.responseCode})\nTemporary Hold   : ${formatCents(authResult.authHoldCents)}\nReal Cash Wired  : $0.00 (moves overnight)`}
           />
         ),
         codeContent: (
           <CodeMathPanel
-            title="ISO 8583 Wire Payload"
-            caption={authResult.approved ? "APPROVED" : "DECLINED"}
+            title="Actual Bank Message (ISO 8583)"
+            caption={authResult.approved ? "CODE 00" : `CODE ${authResult.responseCode}`}
             content={Object.entries(authResult.isoRequest)
               .concat([["---", "---"]], Object.entries(authResult.isoResponse))
               .map(([k, v]) => `${k.padEnd(15, " ")}: ${v}`)
@@ -221,7 +275,7 @@ export function PaymentsTutorial({
         ),
         insightContent: (
           <p className="text-[var(--ink-muted)]">
-            Authorization only reserves credit. That is why a hotel or gas station can place a pending hold that later adjusts or drops off if never captured in the end-of-day batch.
+            That is why a restaurant tip can be added after your card is already swiped: the initial tap only placed a hold, and the final total gets submitted in the shop&apos;s end-of-day batch!
           </p>
         ),
       };
@@ -230,26 +284,50 @@ export function PaymentsTutorial({
     if (activeStep === 2) {
       return {
         summary:
-          "Actual cash moves asynchronously during Clearing (T+1) and Settlement (T+2). Instead of wiring every coffee purchase individually, the Card Network runs Multilateral Netting across all banks, dramatically shrinking the liquidity wired over Central Bank RTGS.",
+          "Real money moves behind the scenes 1 to 2 days later (Clearing & Settlement). Instead of banks wiring millions of tiny $5 coffee payments individually, the Card Network cancels out what banks owe each other so only the net difference moves.",
+        everydayAnalogy: {
+          title: "Splitting a Group Dinner Tab",
+          text: "If Alice owes Bob $20, Bob owes Carol $20, and Carol owes Alice $15, you do not need 3 separate bank transfers totaling $55. Cancel out the overlap and only Carol sends Alice $5!",
+        },
+        jargonBuster: [
+          {
+            term: "Clearing & Settlement (T+1 / T+2)",
+            plainEnglish: "The overnight batch process where banks actually transfer real cash 1 to 2 business days after your purchase.",
+          },
+          {
+            term: "Multilateral Netting",
+            plainEnglish: "Adding up everything banks owe each other all day and wiring only the final leftover difference.",
+          },
+          {
+            term: "Double-Entry Ledger",
+            plainEnglish: "The golden rule of banking math: every single cent taken out of one account (Debit) must land in another (Credit).",
+          },
+        ],
         challengePrompt:
-          "Toggle from Gross Bilateral Transfers to Multilateral Netting to see 6 interbank wires collapse while keeping every bank's net balance identical.",
+          "Switch from 'Send Every Transfer Separately (Gross)' to 'Cancel Out Overlap (Netting)' and see how much less cash banks need to wire.",
+        challengeHint:
+          "Click the button labeled 'Cancel Out Overlap (Netting)' at the top left of the panel.",
         challengeDone: completedStepIds.has("payments-3"),
+        liveNarration:
+          settlementMode === "net"
+            ? `Smart netting! By canceling out overlapping debts between the 3 banks, ${netting.grossTransferCount} transfers totaling ${formatCents(netting.grossTotalCents)} collapsed into just ${netting.netTransferCount} wires totaling ${formatCents(netting.netTotalCents)} — saving ${netting.liquiditySavedPct}% in cash movement!`
+            : `Without netting, banks would have to wire ${formatCents(netting.grossTotalCents)} back and forth across ${netting.grossTransferCount} separate transfers. Click 'Cancel Out Overlap (Netting)' to see the magic.`,
         mathContent: (
           <CodeMathPanel
-            title="Multilateral Netting Conservation"
-            content={`Gross Volume      : ${formatCents(netting.grossTotalCents)} (${netting.grossTransferCount} wires)\nNetted Settlement : ${formatCents(netting.netTotalCents)} (${netting.netTransferCount} wires)\nLiquidity Saved   : ${netting.liquiditySavedPct}%\nSum(Net Positions): $0.00 (Zero-Sum Invariant)`}
+            title="Netting Savings Math"
+            content={`Without Netting : ${formatCents(netting.grossTotalCents)} across ${netting.grossTransferCount} wires\nWith Netting    : ${formatCents(netting.netTotalCents)} across ${netting.netTransferCount} wires\nCash Saved      : ${netting.liquiditySavedPct}%\n\nEvery bank ends up with the exact same final balance!`}
           />
         ),
         codeContent: (
           <CodeMathPanel
-            title="Double-Entry Ledger Proof"
-            caption={ledger.balanced ? "BALANCED" : "UNBALANCED"}
-            content={`Total Debits  : ${formatCents(ledger.totalDebitsCents)}\nTotal Credits : ${formatCents(ledger.totalCreditsCents)}\nInvariant     : Debits - Credits = $0.00`}
+            title="Balanced Accounting Proof"
+            caption="ZERO MISSING CENTS"
+            content={`Total Debits (Out)  : ${formatCents(ledger.totalDebitsCents)}\nTotal Credits (In)  : ${formatCents(ledger.totalCreditsCents)}\nDifference          : $0.00 (Always balanced)`}
           />
         ),
         insightContent: (
           <p className="text-[var(--ink-muted)]">
-            Double-entry accounting guarantees no money is ever created or destroyed in transit: every cent debited from the cardholder equals the exact sum of Issuer Interchange + Scheme Fee + Acquirer Markup + Merchant Net Payout.
+            Because banks use Central Bank settlement accounts (like Fedwire) to wire only the netted differences, trillions of dollars in daily card spending settle safely with a fraction of the cash reserves.
           </p>
         ),
       };
@@ -258,25 +336,48 @@ export function PaymentsTutorial({
     if (activeStep === 3) {
       return {
         summary:
-          "Every card sale incurs a Merchant Discount Rate (MDR) split three ways: Interchange (goes to the Issuer to fund rewards and fraud risk), Scheme Fee (Card Network), and Acquirer Markup (the processor). Fixed per-transaction cents hit small tickets hardest.",
+          "Why does a coffee shop only keep about $97 out of your $100 card payment? Three small fees are sliced off behind the scenes: the biggest slice goes to your bank (which pays for your credit card points and cashback!), plus tiny slices for the network and payment processor.",
+        everydayAnalogy: {
+          title: "Three Small Toll Booths on Every Swipe",
+          text: "Every card payment passes three toll booths: Your Bank (Interchange — the largest toll, funding travel miles and cashback), Visa/Mastercard (Scheme Fee), and the Shop's Processor (Acquirer Markup).",
+        },
+        jargonBuster: [
+          {
+            term: "MDR (Total Card Fee)",
+            plainEnglish: "The combined percentage + fixed-cent fee the shop pays to accept your card.",
+          },
+          {
+            term: "Interchange Fee",
+            plainEnglish: "The largest piece of the fee, paid to YOUR bank. Premium rewards cards charge shops higher interchange.",
+          },
+          {
+            term: "Card-Present vs Online (CNP)",
+            plainEnglish: "Tapping a physical card in-store has lower fraud risk than typing numbers online, so in-store fees are cheaper.",
+          },
+        ],
         challengePrompt:
-          "Drag the Sale Amount down to $5 or less (the small-ticket trap) OR switch to Regulated Debit + Card-Present to compare effective fee rates.",
+          "See why small shops dislike card payments on tiny purchases: click the '$2' button (or drag Amount to $5 or less) and watch the fee percentage jump!",
+        challengeHint:
+          "Click the small '$2' button right under the 'Purchase Amount' slider.",
         challengeDone: completedStepIds.has("payments-4"),
+        liveNarration: feeBreakdown.isSmallTicketTrap
+          ? `Small-ticket trap! On a tiny ${formatCents(feeBreakdown.amountCents)} purchase, the fixed per-swipe cent fee pushes the shop's total fee up to ${feeBreakdown.effectiveRatePct}% (${formatCents(feeBreakdown.totalMdrCents)}).`
+          : `Out of a ${formatCents(feeBreakdown.amountCents)} sale, the shop keeps ${formatCents(feeBreakdown.merchantNetCents)}. The remaining ${formatCents(feeBreakdown.totalMdrCents)} (${feeBreakdown.effectiveRatePct}%) goes mostly to your bank (${formatCents(feeBreakdown.interchangeCents)}).`,
         mathContent: (
           <CodeMathPanel
-            title="Exact Integer-Cent MDR Breakdown"
-            content={`Gross Sale       : ${formatCents(feeBreakdown.amountCents)}\nIssuer Interchange: ${formatCents(feeBreakdown.interchangeCents)} (${feeBreakdown.interchangeRuleLabel})\nNetwork Scheme   : ${formatCents(feeBreakdown.schemeFeeCents)}\nAcquirer Markup  : ${formatCents(feeBreakdown.acquirerMarkupCents)}\n------------------------------------\nTotal MDR        : ${formatCents(feeBreakdown.totalMdrCents)} (${feeBreakdown.effectiveRatePct}%)\nMerchant Net     : ${formatCents(feeBreakdown.merchantNetCents)}`}
+            title="Exact Cent-by-Cent Split"
+            content={`Customer Pays       : ${formatCents(feeBreakdown.amountCents)}\n- Your Bank Gets    : ${formatCents(feeBreakdown.interchangeCents)} (${feeBreakdown.interchangeRuleLabel})\n- Card Network Gets : ${formatCents(feeBreakdown.schemeFeeCents)}\n- Shop's Processor  : ${formatCents(feeBreakdown.acquirerMarkupCents)}\n------------------------------------\nTotal Fee Paid      : ${formatCents(feeBreakdown.totalMdrCents)} (${feeBreakdown.effectiveRatePct}%)\nShop Keeps          : ${formatCents(feeBreakdown.merchantNetCents)}`}
           />
         ),
         codeContent: (
           <CodeMathPanel
-            title="Cent Conservation Formula"
-            content={`assert(\n  interchangeCents + schemeFeeCents + acquirerMarkupCents\n  === totalMdrCents\n);\nassert(totalMdrCents + merchantNetCents === amountCents);`}
+            title="Every Cent Accounted For"
+            content={`interchange (${feeBreakdown.interchangeCents}c)\n+ scheme    (${feeBreakdown.schemeFeeCents}c)\n+ processor (${feeBreakdown.acquirerMarkupCents}c)\n= totalFee  (${feeBreakdown.totalMdrCents}c)\n\ntotalFee + shopNet === ${feeBreakdown.amountCents}c`}
           />
         ),
         insightContent: (
           <p className="text-[var(--ink-muted)]">
-            This is why small coffee shops sometimes set a $5 card minimum: on a $2.00 latte under blended 2.9% + $0.30 pricing, the fixed $0.30 alone eats 15% of revenue, pushing the effective MDR to 18%.
+            Ever wondered who actually pays for your 2% cashback or airline miles? Mostly the merchants — through higher Interchange fees on premium rewards cards!
           </p>
         ),
       };
@@ -284,25 +385,57 @@ export function PaymentsTutorial({
 
     return {
       summary:
-        "Payments are not always one-way. Cancelling before batch capture (Void) costs nothing, Refunding after settlement forfeits the MDR fee, and a Fraud Chargeback reverses the sale plus a dispute penalty — unless 3D Secure 2 (3DS2) shifts liability to the Issuer.",
+        "What happens when you cancel an order, return an item, or spot a fraudulent charge on your statement? Depending on timing and whether an extra security check (3DS2) was used at checkout, very different people absorb the cost.",
+      everydayAnalogy: {
+        title: "Cancelling Before Shipping vs Returning a Package",
+        text: "A Void cancels the payment before the shop closes its register at night (like cancelling before a package ships — $0 fee). A Refund happens days later (the shop loses the original card fee). A Chargeback is your bank forcibly pulling money back after fraud.",
+      },
+      jargonBuster: [
+        {
+          term: "Void",
+          plainEnglish: "Cancelling a pending hold the same day before real money ever moves. Costs the shop $0.",
+        },
+        {
+          term: "Refund",
+          plainEnglish: "Sending settled money back to the customer days later. Usually the processor still keeps the original card fee.",
+        },
+        {
+          term: "Chargeback (Dispute)",
+          plainEnglish: "When you report fraud to your bank and they reverse the payment — plus charge the shop a $20 penalty.",
+        },
+        {
+          term: "3DS2 (App / SMS Security Check)",
+          plainEnglish: "The pop-up asking you to approve a purchase in your banking app. If fraud still happens, your bank takes the hit instead of the shop!",
+        },
+      ],
       challengePrompt:
-        "Select Chargeback and toggle '3DS2 Cryptographic Authentication' ON to observe Fraud Liability Shift move from Merchant to Issuer.",
+        "Keep 'Chargeback' selected and turn ON the 'Extra Security Check (3DS2)' button to watch fraud liability shift off the shop and onto the bank.",
+      challengeHint:
+        "Click the button labeled 'Extra Security Check (3DS2): OFF' at the top right of the panel.",
       challengeDone: completedStepIds.has("payments-5"),
+      liveNarration:
+        exceptionType === "void"
+          ? "Because the order was voided before end-of-day settlement, the temporary hold simply vanishes — nobody loses a cent."
+          : exceptionType === "refund"
+            ? `You get your full $100.00 back, but the shop still loses the ${formatCents(exceptionResult.merchantNetLossCents)} processing fee from the original sale.`
+            : threeDsEnabled
+              ? "Liability Shift activated! Because the customer approved the purchase via their banking app (3DS2), the shop keeps its $100.00 and the Issuer bank absorbs the fraud loss."
+              : "Without 3DS2 verification on an online order, the shop takes the full hit: they lose the $100.00 sale, the $3.20 fee, AND a $20.00 dispute penalty ($123.20 total). Try turning 3DS2 ON!",
       mathContent: (
         <CodeMathPanel
-          title="Exception Financial Impact ($100 Sale)"
-          content={`Scenario          : ${exceptionResult.title}\nLiability Owner   : ${exceptionResult.liabilityOwner.toUpperCase()}\nMerchant Net Loss : ${formatCents(exceptionResult.merchantNetLossCents)}\nIssuer Net Loss   : ${formatCents(exceptionResult.issuerNetLossCents)}`}
+          title="Who Absorbs the Cost ($100 Order)"
+          content={`Situation       : ${exceptionResult.title}\nWho Pays Loss   : ${exceptionResult.liabilityOwner.toUpperCase()}\nShop Net Loss   : ${formatCents(exceptionResult.merchantNetLossCents)}\nBank Net Loss   : ${formatCents(exceptionResult.issuerNetLossCents)}`}
         />
       ),
       codeContent: (
         <CodeMathPanel
-          title="3DS2 Liability Shift Rule"
-          content={`if (disputeReason === "10.4_FRAUD_CNP") {\n  if (transaction.eci === "05" && threeDsAuthenticated) {\n    liability = "ISSUER";   // Liability shifted\n  } else {\n    liability = "MERCHANT"; // Debits principal + dispute fee\n  }\n}`}
+          title="Card Network Liability Shift Rule"
+          content={`if (dispute === "ONLINE_FRAUD") {\n  if (approvedInBankingApp_3DS2) {\n    whoPays = "YOUR_BANK"; // Shop is protected!\n  } else {\n    whoPays = "THE_SHOP";  // Shop loses sale + $20 fee\n  }\n}`}
         />
       ),
       insightContent: (
         <p className="text-[var(--ink-muted)]">
-          Smart payment teams optimize checkout conversion against fraud: forcing 3DS2 on every $10 order adds friction, while triggering 3DS2 selectively on high-risk or high-ticket orders protects margins via liability shift.
+          That is why you sometimes get an SMS code or banking app prompt when buying plane tickets or expensive electronics online: the merchant turns on 3DS2 to shift fraud liability to the bank!
         </p>
       ),
     };
@@ -310,10 +443,14 @@ export function PaymentsTutorial({
     activeStep,
     completedStepIds,
     selectedActor,
+    inspectedActors.size,
     authResult,
+    settlementMode,
     netting,
     ledger,
     feeBreakdown,
+    exceptionType,
+    threeDsEnabled,
     exceptionResult,
   ]);
 
@@ -330,6 +467,7 @@ export function PaymentsTutorial({
       guide={guide}
       sandboxMode={sandboxMode}
       onToggleSandbox={onToggleSandbox}
+      learningLevel={learningLevel}
     >
       {/* STEP 1: 4-PARTY ARCHITECTURE MAP */}
       {activeStep === 0 && (
@@ -337,14 +475,14 @@ export function PaymentsTutorial({
           <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <span className="font-mono text-xs uppercase tracking-wider text-[var(--ink-muted)]">
-                Click any actor to inspect its role ({inspectedActors.size}/5 inspected)
+                Click any box below to learn their role ({inspectedActors.size}/5 explored)
               </span>
               <div className="flex items-center gap-3 font-mono text-[11px] text-[var(--ink-muted)]">
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2 w-4 rounded-xs bg-[var(--accent)]" /> Auth Rail (Real-time)
+                  <span className="h-2 w-4 rounded-xs bg-[var(--accent)]" /> 1-Sec Approval
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2 w-4 rounded-xs bg-[var(--accent-computer)]" /> Settlement (T+1/T+2)
+                  <span className="h-2 w-4 rounded-xs bg-[var(--accent-computer)]" /> Cash Later (T+1/T+2)
                 </span>
               </div>
             </div>
@@ -353,15 +491,13 @@ export function PaymentsTutorial({
               viewBox="0 0 700 220"
               className="w-full h-auto"
               role="img"
-              aria-label="4-Party Payment Model interactive topology"
+              aria-label="4-Party Payment Model interactive map"
             >
-              {/* Connecting rails */}
               <line x1="115" y1="90" x2="170" y2="90" stroke="var(--accent)" strokeWidth="3" className="animate-packet-flow" />
               <line x1="275" y1="90" x2="310" y2="90" stroke="var(--accent)" strokeWidth="3" className="animate-packet-flow" />
               <line x1="415" y1="90" x2="450" y2="90" stroke="var(--accent)" strokeWidth="3" className="animate-packet-flow" />
               <line x1="555" y1="90" x2="585" y2="90" stroke="var(--accent)" strokeWidth="3" className="animate-packet-flow" />
 
-              {/* Settlement return arc (Issuer -> Network -> Acquirer -> Merchant) */}
               <path
                 d="M 635 135 C 635 190, 222 190, 222 135"
                 fill="none"
@@ -377,7 +513,7 @@ export function PaymentsTutorial({
                 fontFamily="var(--font-mono)"
                 fill="var(--accent-computer)"
               >
-                T+1 / T+2 Net Cash Settlement (Gross - Interchange - Scheme - Markup)
+                1-2 Days Later: Real Cash Flows From Your Bank to the Shop (Minus Small Fees)
               </text>
 
               {ACTOR_ORDER.map((id, idx) => {
@@ -385,12 +521,7 @@ export function PaymentsTutorial({
                 const x = xs[idx];
                 const isSelected = selectedActor === id;
                 const isVisited = inspectedActors.has(id);
-                const label =
-                  id === "acquirer"
-                    ? "Acquirer"
-                    : id === "network"
-                      ? "Card Network"
-                      : PAYMENT_ACTORS[id].name;
+                const friendly = ACTOR_FRIENDLY_NAME[id];
 
                 return (
                   <g
@@ -398,6 +529,14 @@ export function PaymentsTutorial({
                     onClick={() => handleSelectActor(id)}
                     className="cursor-pointer"
                   >
+                    <rect
+                      x={x - 52}
+                      y={52}
+                      width={104}
+                      height={76}
+                      rx={10}
+                      fill="var(--surface)"
+                    />
                     <rect
                       x={x - 52}
                       y={52}
@@ -418,22 +557,22 @@ export function PaymentsTutorial({
                       x={x}
                       y={84}
                       textAnchor="middle"
-                      fontSize="11.5"
+                      fontSize="12"
                       fontWeight="700"
                       fontFamily="var(--font-sans)"
                       fill="var(--ink)"
                     >
-                      {label}
+                      {friendly.top}
                     </text>
                     <text
                       x={x}
                       y={104}
                       textAnchor="middle"
-                      fontSize="9.5"
+                      fontSize="10"
                       fontFamily="var(--font-mono)"
                       fill={isSelected ? "var(--accent)" : "var(--ink-muted)"}
                     >
-                      {id === "network" ? "SCHEME RAIL" : `PARTY ${idx > 3 ? 4 : idx + 1}`}
+                      {friendly.sub}
                     </text>
                   </g>
                 );
@@ -446,18 +585,18 @@ export function PaymentsTutorial({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
               <div>
                 <h3 className="font-editorial text-xl font-medium text-[var(--ink)]">
-                  {activeActorMeta.name}
+                  {ACTOR_FRIENDLY_NAME[selectedActor].top} ({activeActorMeta.name})
                 </h3>
                 <p className="text-xs text-[var(--ink-muted)]">{activeActorMeta.shortRole}</p>
               </div>
               <span className="rounded-full bg-[var(--inset)] px-3 py-1 font-mono text-[11px] text-[var(--ink-muted)]">
-                {activeActorMeta.examples}
+                Examples: {activeActorMeta.examples}
               </span>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
               <div className="rounded-lg bg-[var(--inset)] p-3">
                 <div className="font-mono text-[10px] font-semibold uppercase text-[var(--accent)]">
-                  Obligations
+                  Their Job
                 </div>
                 <p className="mt-1 leading-relaxed text-[var(--ink)]">
                   {activeActorMeta.obligations}
@@ -465,7 +604,7 @@ export function PaymentsTutorial({
               </div>
               <div className="rounded-lg bg-[var(--inset)] p-3">
                 <div className="font-mono text-[10px] font-semibold uppercase text-[var(--accent-danger)]">
-                  Risk Exposure
+                  What Risk They Carry
                 </div>
                 <p className="mt-1 leading-relaxed text-[var(--ink)]">
                   {activeActorMeta.riskExposure}
@@ -473,7 +612,7 @@ export function PaymentsTutorial({
               </div>
               <div className="rounded-lg bg-[var(--inset)] p-3">
                 <div className="font-mono text-[10px] font-semibold uppercase text-[var(--accent-payments)]">
-                  Revenue Model
+                  How They Earn Money
                 </div>
                 <p className="mt-1 leading-relaxed text-[var(--ink)]">
                   {activeActorMeta.revenueSource}
@@ -487,11 +626,10 @@ export function PaymentsTutorial({
       {/* STEP 2: REAL-TIME AUTHORIZATION & ISO 8583 */}
       {activeStep === 1 && (
         <div className="space-y-5">
-          {/* Checkout Input Controls */}
           <div className="grid grid-cols-1 gap-3 border-b border-[var(--border)] pb-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <div className="flex justify-between font-mono text-[11px] text-[var(--ink-muted)]">
-                <span>Sale Amount</span>
+                <span>Coffee / Purchase</span>
                 <strong className="text-[var(--ink)]">${authAmountDollars}</strong>
               </div>
               <input
@@ -510,7 +648,7 @@ export function PaymentsTutorial({
 
             <div>
               <div className="flex justify-between font-mono text-[11px] text-[var(--ink-muted)]">
-                <span>Card Balance</span>
+                <span>Your Card Balance</span>
                 <strong className="text-[var(--ink)]">${balanceDollars}</strong>
               </div>
               <input
@@ -529,7 +667,7 @@ export function PaymentsTutorial({
 
             <div>
               <div className="flex justify-between font-mono text-[11px] text-[var(--ink-muted)]">
-                <span>Fraud Score</span>
+                <span>Suspicious Activity</span>
                 <strong className={fraudScore >= 80 ? "text-[var(--accent-danger)]" : "text-[var(--ink)]"}>
                   {fraudScore}/100
                 </strong>
@@ -558,7 +696,7 @@ export function PaymentsTutorial({
                     setAuthHopCursor(8);
                   }}
                 />
-                Valid CVV / Cryptogram
+                Security Code Valid (CVV)
               </label>
               <label className="inline-flex items-center gap-2 font-mono text-xs text-[var(--ink)] cursor-pointer">
                 <input
@@ -569,7 +707,7 @@ export function PaymentsTutorial({
                     setAuthHopCursor(8);
                   }}
                 />
-                Freeze Card Account
+                Card Frozen in App
               </label>
             </div>
           </div>
@@ -588,7 +726,7 @@ export function PaymentsTutorial({
               ) : (
                 <XCircle className="h-4 w-4" />
               )}
-              DE39 = {authResult.responseCode} ({authResult.responseMessage})
+              {authResult.approved ? "Approved!" : `Declined: ${authResult.responseMessage}`} (Bank Code {authResult.responseCode})
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -624,8 +762,8 @@ export function PaymentsTutorial({
             {/* 8-Hop Trace */}
             <div className="xl:col-span-7 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 space-y-2">
               <div className="flex items-center justify-between font-mono text-[11px] uppercase text-[var(--ink-muted)]">
-                <span>Real-Time Message Trace (Hop {authHopCursor}/8)</span>
-                <span>{currentHop ? `${currentHop.mti}` : ""}</span>
+                <span>The 1-Second Journey (Hop {authHopCursor}/8)</span>
+                <span>{currentHop ? `Msg ${currentHop.mti}` : ""}</span>
               </div>
               {visibleHops.map((hop) => (
                 <div
@@ -638,10 +776,7 @@ export function PaymentsTutorial({
                 >
                   <div>
                     <div className="font-mono font-semibold text-[var(--ink)]">
-                      {hop.step}. {hop.from.toUpperCase()} -&gt; {hop.to.toUpperCase()}{" "}
-                      <span className="text-[10px] font-normal text-[var(--ink-muted)]">
-                        [{hop.mti}]
-                      </span>
+                      {hop.step}. {ACTOR_FRIENDLY_NAME[hop.from].top} -&gt; {ACTOR_FRIENDLY_NAME[hop.to].top}
                     </div>
                     <div className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
                       {hop.payloadSummary}
@@ -657,7 +792,7 @@ export function PaymentsTutorial({
             {/* Issuer 4-Rule Decision Engine */}
             <div className="xl:col-span-5 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
               <div className="font-mono text-[11px] uppercase text-[var(--ink-muted)]">
-                Issuer Real-Time Rule Checks
+                Your Bank&apos;s 4 Instant Safety Checks
               </div>
               <div className="space-y-2">
                 {authResult.checks.map((chk) => (
@@ -704,7 +839,7 @@ export function PaymentsTutorial({
                     : "text-[var(--ink-muted)]"
                 }`}
               >
-                Gross Bilateral ({netting.grossTransferCount} wires)
+                Send Separately ({netting.grossTransferCount} wires)
               </button>
               <button
                 type="button"
@@ -718,22 +853,21 @@ export function PaymentsTutorial({
                     : "text-[var(--ink-muted)]"
                 }`}
               >
-                Multilateral Netting ({netting.netTransferCount} wires)
+                Cancel Out Overlap / Netting ({netting.netTransferCount} wires)
               </button>
             </div>
 
             <span className="rounded-full bg-[var(--accent-soft)] px-3 py-1 font-mono text-xs font-semibold text-[var(--accent)]">
-              Liquidity Saved: {netting.liquiditySavedPct}%
+              Cash Movement Saved: {netting.liquiditySavedPct}%
             </span>
           </div>
 
-          {/* Interbank Transfers Comparison */}
           <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
             <div className="flex items-center justify-between font-mono text-xs">
               <span className="uppercase tracking-wider text-[var(--ink-muted)]">
                 {settlementMode === "gross"
-                  ? "Gross Interbank Obligations (Before Netting)"
-                  : "Central Bank RTGS Net Settlement Wires"}
+                  ? "Every Bank Transfer Sent One by One (Gross)"
+                  : "Final Leftover Wires After Canceling Overlap (Netting)"}
               </span>
               <strong className="text-[var(--ink)]">
                 Total Wired:{" "}
@@ -767,24 +901,23 @@ export function PaymentsTutorial({
             </div>
           </div>
 
-          {/* Double-Entry Settlement Ledger */}
           <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 overflow-x-auto">
             <div className="mb-2 flex items-center justify-between font-mono text-xs">
               <span className="uppercase tracking-wider text-[var(--ink-muted)]">
-                Double-Entry Settlement Ledger (Sample {formatCents(feeBreakdown.amountCents)} Sale)
+                Balanced Bank Ledger (For a {formatCents(feeBreakdown.amountCents)} Purchase)
               </span>
               <span className="text-[var(--accent-payments)] font-semibold">
-                Debits {formatCents(ledger.totalDebitsCents)} === Credits{" "}
-                {formatCents(ledger.totalCreditsCents)}
+                Out ({formatCents(ledger.totalDebitsCents)}) === In (
+                {formatCents(ledger.totalCreditsCents)})
               </span>
             </div>
             <table className="w-full min-w-[540px] font-mono text-xs">
               <thead>
                 <tr className="border-b border-[var(--border)] text-[var(--ink-muted)]">
-                  <th className="py-2 text-left">Stage</th>
+                  <th className="py-2 text-left">When</th>
                   <th className="py-2 text-left">Account</th>
-                  <th className="py-2 text-right">Debit</th>
-                  <th className="py-2 text-right">Credit</th>
+                  <th className="py-2 text-right">Money Out (Debit)</th>
+                  <th className="py-2 text-right">Money In (Credit)</th>
                 </tr>
               </thead>
               <tbody>
@@ -812,7 +945,7 @@ export function PaymentsTutorial({
           <div className="grid grid-cols-1 gap-4 border-b border-[var(--border)] pb-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <div className="flex justify-between font-mono text-[11px] text-[var(--ink-muted)]">
-                <span>Transaction Amount</span>
+                <span>Purchase Amount</span>
                 <strong className="text-[var(--ink)]">${feeAmountDollars}</strong>
               </div>
               <input
@@ -840,45 +973,45 @@ export function PaymentsTutorial({
 
             <div>
               <label className="mb-1 block font-mono text-[10px] uppercase text-[var(--ink-muted)]">
-                Card Tier
+                Type of Card
               </label>
               <select
                 value={cardTier}
                 onChange={(e) => setCardTier(e.target.value as CardTier)}
                 className="w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-xs text-[var(--ink)]"
               >
-                <option value="regulated_debit">Regulated Debit (Durbin)</option>
-                <option value="standard_credit">Standard Credit</option>
-                <option value="premium_rewards">Premium Rewards Credit</option>
-                <option value="corporate">Corporate / Commercial</option>
+                <option value="regulated_debit">Basic Debit Card (Lowest Fee)</option>
+                <option value="standard_credit">Standard Credit Card</option>
+                <option value="premium_rewards">Travel / Rewards Credit Card</option>
+                <option value="corporate">Corporate Business Card</option>
               </select>
             </div>
 
             <div>
               <label className="mb-1 block font-mono text-[10px] uppercase text-[var(--ink-muted)]">
-                Channel
+                How You Paid
               </label>
               <select
                 value={channel}
                 onChange={(e) => setChannel(e.target.value as PaymentChannel)}
                 className="w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-xs text-[var(--ink)]"
               >
-                <option value="card_present">Card-Present (Tap / Chip)</option>
-                <option value="card_not_present">Card-Not-Present (Online)</option>
+                <option value="card_present">In-Store Tap / Chip (Card-Present)</option>
+                <option value="card_not_present">Online Checkout (Card-Not-Present)</option>
               </select>
             </div>
 
             <div>
               <label className="mb-1 block font-mono text-[10px] uppercase text-[var(--ink-muted)]">
-                Pricing Model
+                Shop&apos;s Fee Plan
               </label>
               <select
                 value={pricingModel}
                 onChange={(e) => setPricingModel(e.target.value as PricingModel)}
                 className="w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-xs text-[var(--ink)]"
               >
-                <option value="interchange_plus">Interchange++ (Transparent)</option>
-                <option value="blended_flat">Blended Flat (2.9% + $0.30)</option>
+                <option value="interchange_plus">Transparent Split (Interchange++)</option>
+                <option value="blended_flat">Simple Flat Rate (2.9% + $0.30)</option>
               </select>
             </div>
           </div>
@@ -887,13 +1020,13 @@ export function PaymentsTutorial({
             <div className="flex items-start gap-2.5 rounded-lg border border-[var(--accent-danger)] bg-[var(--accent-danger-soft)] p-3 text-xs">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-danger)]" />
               <div>
-                <strong className="text-[var(--ink)]">Small-Ticket Fixed-Fee Trap Detected:</strong>{" "}
+                <strong className="text-[var(--ink)]">Small-Ticket Fee Trap:</strong>{" "}
                 <span className="text-[var(--ink-muted)]">
-                  The fixed per-swipe cent fee drives the effective Merchant Discount Rate up to{" "}
+                  Because every swipe charges a fixed cent fee, a tiny {formatCents(feeBreakdown.amountCents)} purchase costs the shop{" "}
                   <strong className="font-mono text-[var(--accent-danger)]">
                     {feeBreakdown.effectiveRatePct}%
                   </strong>{" "}
-                  on a {formatCents(feeBreakdown.amountCents)} purchase.
+                  in card fees!
                 </span>
               </div>
             </div>
@@ -904,10 +1037,10 @@ export function PaymentsTutorial({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-wider text-[var(--ink-muted)]">
                 <CreditCard className="h-3.5 w-3.5 text-[var(--accent)]" />
-                Where Every Cent of {formatCents(feeBreakdown.amountCents)} Goes
+                Where Every Cent of Your {formatCents(feeBreakdown.amountCents)} Goes
               </span>
               <span className="font-mono text-sm font-bold text-[var(--ink)]">
-                Effective MDR: {feeBreakdown.effectiveRatePct}% ({formatCents(feeBreakdown.totalMdrCents)})
+                Total Shop Fee (MDR): {feeBreakdown.effectiveRatePct}% ({formatCents(feeBreakdown.totalMdrCents)})
               </span>
             </div>
 
@@ -915,46 +1048,46 @@ export function PaymentsTutorial({
               <div
                 style={{ width: `${(feeBreakdown.merchantNetCents / feeBreakdown.amountCents) * 100}%` }}
                 className="bg-[var(--accent-payments)] transition-all duration-300"
-                title={`Merchant Net: ${formatCents(feeBreakdown.merchantNetCents)}`}
+                title={`Shop Keeps: ${formatCents(feeBreakdown.merchantNetCents)}`}
               />
               <div
                 style={{ width: `${(feeBreakdown.interchangeCents / feeBreakdown.amountCents) * 100}%` }}
                 className="bg-[var(--accent-internet)] transition-all duration-300"
-                title={`Issuer Interchange: ${formatCents(feeBreakdown.interchangeCents)}`}
+                title={`Your Bank (Interchange): ${formatCents(feeBreakdown.interchangeCents)}`}
               />
               <div
                 style={{ width: `${(feeBreakdown.schemeFeeCents / feeBreakdown.amountCents) * 100}%` }}
                 className="bg-[var(--accent-computer)] transition-all duration-300"
-                title={`Network Scheme Fee: ${formatCents(feeBreakdown.schemeFeeCents)}`}
+                title={`Visa/MC Network: ${formatCents(feeBreakdown.schemeFeeCents)}`}
               />
               <div
                 style={{ width: `${(feeBreakdown.acquirerMarkupCents / feeBreakdown.amountCents) * 100}%` }}
                 className="bg-[var(--accent-danger)] transition-all duration-300"
-                title={`Acquirer Markup: ${formatCents(feeBreakdown.acquirerMarkupCents)}`}
+                title={`Shop's Processor: ${formatCents(feeBreakdown.acquirerMarkupCents)}`}
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 font-mono text-xs">
               <div className="rounded-lg border border-[var(--border)] bg-[var(--inset)] p-3">
-                <div className="text-[10px] uppercase text-[var(--accent-payments)]">Merchant Net</div>
+                <div className="text-[10px] uppercase text-[var(--accent-payments)]">Shop Keeps</div>
                 <div className="mt-1 text-lg font-bold text-[var(--ink)]">
                   {formatCents(feeBreakdown.merchantNetCents)}
                 </div>
               </div>
               <div className="rounded-lg border border-[var(--border)] bg-[var(--inset)] p-3">
-                <div className="text-[10px] uppercase text-[var(--accent-internet)]">Issuer Interchange</div>
+                <div className="text-[10px] uppercase text-[var(--accent-internet)]">Your Bank (Interchange)</div>
                 <div className="mt-1 text-lg font-bold text-[var(--ink)]">
                   {formatCents(feeBreakdown.interchangeCents)}
                 </div>
               </div>
               <div className="rounded-lg border border-[var(--border)] bg-[var(--inset)] p-3">
-                <div className="text-[10px] uppercase text-[var(--accent-computer)]">Network Scheme</div>
+                <div className="text-[10px] uppercase text-[var(--accent-computer)]">Card Network</div>
                 <div className="mt-1 text-lg font-bold text-[var(--ink)]">
                   {formatCents(feeBreakdown.schemeFeeCents)}
                 </div>
               </div>
               <div className="rounded-lg border border-[var(--border)] bg-[var(--inset)] p-3">
-                <div className="text-[10px] uppercase text-[var(--accent-danger)]">Acquirer Markup</div>
+                <div className="text-[10px] uppercase text-[var(--accent-danger)]">Shop&apos;s Processor</div>
                 <div className="mt-1 text-lg font-bold text-[var(--ink)]">
                   {formatCents(feeBreakdown.acquirerMarkupCents)}
                 </div>
@@ -969,18 +1102,24 @@ export function PaymentsTutorial({
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
             <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--inset)] p-1">
-              {(["void", "refund", "chargeback"] as const).map((type) => (
+              {(
+                [
+                  { id: "void", label: "Same-Day Cancel (Void)" },
+                  { id: "refund", label: "Return (Refund)" },
+                  { id: "chargeback", label: "Fraud Dispute (Chargeback)" },
+                ] as const
+              ).map((item) => (
                 <button
-                  key={type}
+                  key={item.id}
                   type="button"
-                  onClick={() => setExceptionType(type)}
-                  className={`rounded-md px-3 py-1.5 font-mono text-xs font-medium uppercase transition-colors ${
-                    exceptionType === type
+                  onClick={() => setExceptionType(item.id)}
+                  className={`rounded-md px-3 py-1.5 font-mono text-xs font-medium transition-colors ${
+                    exceptionType === item.id
                       ? "bg-[var(--accent)] text-white"
                       : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
                   }`}
                 >
-                  {type}
+                  {item.label}
                 </button>
               ))}
             </div>
@@ -996,7 +1135,7 @@ export function PaymentsTutorial({
                 }`}
               >
                 <ShieldCheck className="h-4 w-4" />
-                3DS2 Authenticated: {threeDsEnabled ? "ON (Liability Shifted)" : "OFF"}
+                Extra Security Check (3DS2): {threeDsEnabled ? "ON (Bank Covers Fraud)" : "OFF"}
               </button>
             )}
           </div>
@@ -1015,7 +1154,7 @@ export function PaymentsTutorial({
                       : "bg-[var(--inset)] text-[var(--ink-muted)]"
                 }`}
               >
-                Liability: {exceptionResult.liabilityOwner}
+                Who Pays the Loss: {exceptionResult.liabilityOwner === "issuer" ? "Your Bank (Issuer)" : exceptionResult.liabilityOwner === "merchant" ? "The Shop" : "Nobody"}
               </span>
             </div>
 
@@ -1023,13 +1162,13 @@ export function PaymentsTutorial({
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 font-mono text-xs">
               <div className="rounded-lg border border-[var(--border)] bg-[var(--inset)] p-3">
-                <div className="text-[10px] uppercase text-[var(--ink-muted)]">Cardholder Receives</div>
+                <div className="text-[10px] uppercase text-[var(--ink-muted)]">Customer Gets Back</div>
                 <div className="mt-1 text-xl font-bold text-[var(--accent-payments)]">
                   {formatCents(exceptionResult.cardholderDeltaCents)}
                 </div>
               </div>
               <div className="rounded-lg border border-[var(--border)] bg-[var(--inset)] p-3">
-                <div className="text-[10px] uppercase text-[var(--ink-muted)]">Merchant Net Loss</div>
+                <div className="text-[10px] uppercase text-[var(--ink-muted)]">Shop Net Loss</div>
                 <div
                   className={`mt-1 text-xl font-bold ${
                     exceptionResult.merchantNetLossCents > 0
@@ -1041,7 +1180,7 @@ export function PaymentsTutorial({
                 </div>
               </div>
               <div className="rounded-lg border border-[var(--border)] bg-[var(--inset)] p-3">
-                <div className="text-[10px] uppercase text-[var(--ink-muted)]">Issuer Net Loss</div>
+                <div className="text-[10px] uppercase text-[var(--ink-muted)]">Bank Net Loss</div>
                 <div className="mt-1 text-xl font-bold text-[var(--ink)]">
                   {formatCents(exceptionResult.issuerNetLossCents)}
                 </div>
@@ -1050,7 +1189,7 @@ export function PaymentsTutorial({
 
             <div className="space-y-2 border-t border-[var(--border)] pt-3">
               <div className="font-mono text-[11px] uppercase text-[var(--ink-muted)]">
-                Event Sequence
+                What Happens Step by Step
               </div>
               {exceptionResult.timeline.map((item, idx) => (
                 <div

@@ -11,11 +11,13 @@ import {
   Layers,
   Moon,
   Sun,
+  X,
 } from "lucide-react";
 import {
   TOTAL_STEPS,
   TUTORIALS,
   UPCOMING_MODULES,
+  type LearningLevel,
   type TutorialId,
 } from "@/lib/tutorials";
 import { InternetTutorial } from "@/components/tutorials/InternetTutorial";
@@ -39,6 +41,8 @@ function getTabIcon(id: TutorialId) {
 
 const THEME_EVENT = "uth-theme-change";
 const PROGRESS_EVENT = "uth-progress-change";
+const LEVEL_EVENT = "uth-level-change";
+const WELCOME_EVENT = "uth-welcome-change";
 
 function subscribeToEvent(eventName: string) {
   return (callback: () => void) => {
@@ -64,6 +68,22 @@ function getProgressRawSnapshot(): string {
     return localStorage.getItem("uth-progress") ?? "[]";
   } catch {
     return "[]";
+  }
+}
+
+function getLevelSnapshot(): LearningLevel {
+  try {
+    return localStorage.getItem("uth-level") === "technical" ? "technical" : "beginner";
+  } catch {
+    return "beginner";
+  }
+}
+
+function getWelcomeDismissedSnapshot(): boolean {
+  try {
+    return localStorage.getItem("uth-welcome-dismissed") === "1";
+  } catch {
+    return false;
   }
 }
 
@@ -100,6 +120,18 @@ export function AppShell() {
     () => "[]"
   );
 
+  const learningLevel = useSyncExternalStore(
+    useCallback((cb) => subscribeToEvent(LEVEL_EVENT)(cb), []),
+    getLevelSnapshot,
+    () => "beginner" as const
+  );
+
+  const welcomeDismissed = useSyncExternalStore(
+    useCallback((cb) => subscribeToEvent(WELCOME_EVENT)(cb), []),
+    getWelcomeDismissedSnapshot,
+    () => false
+  );
+
   const completedStepIds = (() => {
     try {
       const parsed = JSON.parse(progressRaw);
@@ -131,6 +163,24 @@ export function AppShell() {
     try {
       localStorage.setItem("uth-theme", next);
       window.dispatchEvent(new Event(THEME_EVENT));
+    } catch {
+      // Ignore storage write errors
+    }
+  };
+
+  const setLearningLevel = (next: LearningLevel) => {
+    try {
+      localStorage.setItem("uth-level", next);
+      window.dispatchEvent(new Event(LEVEL_EVENT));
+    } catch {
+      // Ignore storage write errors
+    }
+  };
+
+  const dismissWelcome = () => {
+    try {
+      localStorage.setItem("uth-welcome-dismissed", "1");
+      window.dispatchEvent(new Event(WELCOME_EVENT));
     } catch {
       // Ignore storage write errors
     }
@@ -193,7 +243,7 @@ export function AppShell() {
                   Under The Hood
                 </div>
                 <div className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
-                  Interactive Systems Atlas
+                  Everyday Systems Explained
                 </div>
               </div>
             </button>
@@ -261,11 +311,41 @@ export function AppShell() {
           </nav>
 
           {/* Desktop Utility Controls */}
-          <div className="hidden lg:flex items-center gap-2.5">
+          <div className="hidden lg:flex items-center gap-2">
+            {/* Plain English vs Technical Toggle */}
+            <div
+              role="group"
+              aria-label="Reading depth"
+              className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--inset)] p-0.5 font-mono text-[11px]"
+            >
+              <button
+                type="button"
+                onClick={() => setLearningLevel("beginner")}
+                className={`rounded-md px-2.5 py-1 transition-colors ${
+                  learningLevel === "beginner"
+                    ? "bg-[var(--surface)] font-semibold text-[var(--ink)] shadow-2xs"
+                    : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                }`}
+              >
+                Plain English
+              </button>
+              <button
+                type="button"
+                onClick={() => setLearningLevel("technical")}
+                className={`rounded-md px-2.5 py-1 transition-colors ${
+                  learningLevel === "technical"
+                    ? "bg-[var(--surface)] font-semibold text-[var(--ink)] shadow-2xs"
+                    : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                }`}
+              >
+                Technical
+              </button>
+            </div>
+
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 font-mono text-xs text-[var(--ink-muted)]">
               <CheckCircle2 className="h-3.5 w-3.5 text-[var(--accent-payments)]" />
               <span>
-                {completedStepIds.size} / {TOTAL_STEPS} Labs
+                {completedStepIds.size} / {TOTAL_STEPS}
               </span>
             </span>
             <button
@@ -289,6 +369,39 @@ export function AppShell() {
         </div>
       </header>
 
+      {/* Dismissible Beginner Onboarding Strip */}
+      {!welcomeDismissed && (
+        <div className="border-b border-[var(--border)] bg-[var(--surface)]">
+          <div className="mx-auto flex max-w-[1360px] flex-col gap-3 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+            <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-6 text-xs">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink)]">
+                New here? No technical background needed:
+              </span>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[var(--ink-muted)]">
+                <span>
+                  <strong className="text-[var(--ink)]">1.</strong> Read the everyday analogy on the left.
+                </span>
+                <span>
+                  <strong className="text-[var(--ink)]">2.</strong> Click buttons &amp; sliders on the right — you cannot break anything.
+                </span>
+                <span>
+                  <strong className="text-[var(--ink)]">3.</strong> Open <em>The Math</em> or <em>Code &amp; Wire</em> whenever you want to dig deeper.
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={dismissWelcome}
+              aria-label="Dismiss welcome guide"
+              className="inline-flex self-start lg:self-auto items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--inset)] px-2.5 py-1 font-mono text-[11px] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            >
+              <X className="h-3 w-3" />
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Active Tutorial Content */}
       <main className="flex-1">
         {activeTab === "internet" && (
@@ -299,6 +412,7 @@ export function AppShell() {
             onCompleteStep={handleCompleteStep}
             sandboxMode={sandboxMode}
             onToggleSandbox={setSandboxMode}
+            learningLevel={learningLevel}
           />
         )}
         {activeTab === "computer" && (
@@ -309,6 +423,7 @@ export function AppShell() {
             onCompleteStep={handleCompleteStep}
             sandboxMode={sandboxMode}
             onToggleSandbox={setSandboxMode}
+            learningLevel={learningLevel}
           />
         )}
         {activeTab === "payments" && (
@@ -319,6 +434,7 @@ export function AppShell() {
             onCompleteStep={handleCompleteStep}
             sandboxMode={sandboxMode}
             onToggleSandbox={setSandboxMode}
+            learningLevel={learningLevel}
           />
         )}
       </main>
@@ -330,11 +446,11 @@ export function AppShell() {
             <div className="max-w-sm space-y-2">
               <div className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--ink)]">
                 <Layers className="h-3.5 w-3.5" />
-                Extensible Curriculum Registry
+                More Everyday Systems Coming Soon
               </div>
               <p className="text-xs leading-relaxed text-[var(--ink-muted)]">
-                Every tab in Under The Hood is backed by a pure, unit-tested simulation engine registered in{" "}
-                <code className="font-mono text-[var(--ink)]">src/lib/tutorials.ts</code>. Upcoming modules plug directly into the same shell.
+                Each tab starts in plain English and lets you peel back the layers into real math and code. New topics plug directly into{" "}
+                <code className="font-mono text-[var(--ink)]">src/lib/tutorials.ts</code>.
               </p>
             </div>
 
@@ -359,7 +475,7 @@ export function AppShell() {
           </div>
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-4 font-mono text-[11px] text-[var(--ink-muted)]">
-            <span>Under The Hood — Open-Source Interactive Systems Atlas</span>
+            <span>Under The Hood — Interactive Systems for Curious Minds</span>
             <a
               href="https://github.com/joelfatnugget/under-the-hood"
               target="_blank"
