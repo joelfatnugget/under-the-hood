@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #faf9f5;
+  --surface: #ffffff;
+  --inset: #f2f0e8;
+  --ink: #151513;
+  --ink-muted: #57554f;
+  --border: #e2dfd6;
+  --border-strong: #cbc6b8;
+  --grid-dot: rgba(21, 21, 19, 0.085);
+
+  --accent-internet: #2563eb;
+  --accent-internet-soft: rgba(37, 99, 235, 0.11);
+  --accent-computer: #c26a09;
+  --accent-computer-soft: rgba(194, 106, 9, 0.12);
+  --accent-payments: #047857;
+  --accent-payments-soft: rgba(4, 120, 87, 0.11);
+  --accent-danger: #dc2626;
+  --accent-danger-soft: rgba(220, 38, 38, 0.11);
+
+  --accent: var(--accent-internet);
+  --accent-soft: var(--accent-internet-soft);
+}
+
+[data-theme="dark"] {
+  --bg: #0e1013;
+  --surface: #16191f;
+  --inset: #1d2129;
+  --ink: #f2f1ec;
+  --ink-muted: #9d9b93;
+  --border: #2a2f3a;
+  --border-strong: #3b4252;
+  --grid-dot: rgba(242, 241, 236, 0.08);
+
+  --accent-internet: #60a5fa;
+  --accent-internet-soft: rgba(96, 165, 250, 0.16);
+  --accent-computer: #fbbf24;
+  --accent-computer-soft: rgba(251, 191, 36, 0.16);
+  --accent-payments: #34d399;
+  --accent-payments-soft: rgba(52, 211, 153, 0.16);
+  --accent-danger: #f87171;
+  --accent-danger-soft: rgba(248, 113, 113, 0.16);
+}
+
+@theme inline {
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-serif), ui-serif, Georgia, serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+}
+
+.lab-grid {
+  background-color: var(--surface);
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+@keyframes packetFlow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-packet-flow {
+  stroke-dasharray: 6 6;
+  animation: packetFlow 1.1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-packet-flow {
+    animation: none;
+  }
+}
+
+input[type="range"] {
+  accent-color: var(--accent);
+}
